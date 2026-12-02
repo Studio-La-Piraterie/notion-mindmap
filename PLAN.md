@@ -28,7 +28,7 @@ Base « Nœuds » (API `2025-09-03` : une base contient une *data source* ; on m
 
 - Supprimer un nœud = mettre la page à la corbeille Notion (récupérable : le nœud et ses liens réapparaissent si on le restaure).
 - Supprimer un raccourci ne supprime **jamais** la page cible.
-- L'API ne configure pas les vues : masquer X/Y une fois à la main dans Notion.
+- Masquer X/Y dans la vue de la base : l'API a maintenant un endpoint `views` (client 5.34) — à essayer à l'étape 6, sinon une fois à la main dans Notion.
 
 ## 2. Architecture
 
@@ -51,7 +51,7 @@ Base « Nœuds » (API `2025-09-03` : une base contient une *data source* ; on m
 ## 3. Étapes
 
 0. ~~**Lever les risques**~~ — fait, voir `spikes/RESULTS.md` : panneau Notion ✅, API ✅, `mindmap://` ❌ remplacé par `http://localhost`.
-1. **Squelette** — Electron + Vite + React + TypeScript, écran Réglages, liste des mindmaps.
+1. **Squelette** — Electron + Vite + React + TypeScript, écran Réglages, liste des mindmaps. *(fait : electron-vite 6, React 19 ; une mindmap = une base « Nœuds » reconnue à son schéma, trouvée par la recherche Notion)*
 2. **Canva en lecture** — nœuds et flèches depuis la base, cache local.
 3. **Édition** — créer (= créer la page), renommer, déplacer, relier, supprimer.
 4. **Side peek** — double-clic → panneau ; rafraîchissement du nœud à la fermeture ; bouton « Ouvrir dans Notion ».

@@ -1,0 +1,30 @@
+{
+  "name": "notion-mindmap",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Mindmaps sur canva infini dont chaque nœud est une page Notion",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.0",
+    "electron-vite": "^6.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@notionhq/client": "^5.34.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

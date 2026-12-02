@@ -1,0 +1,154 @@
+import { useState, type FormEvent } from 'react';
+import type { AppError, SaveSettingsInput, SettingsState } from '@shared/types';
+
+type Props = {
+  settings: SettingsState;
+  notice: AppError | null;
+  onChange: (s: SettingsState) => void;
+  onDone: () => void;
+};
+
+export function SettingsScreen({ settings, notice, onChange, onDone }: Props) {
+  const [editingToken, setEditingToken] = useState(!settings.hasToken);
+  const [token, setToken] = useState('');
+  const [rootPage, setRootPage] = useState('');
+  const [busy, setBusy] = useState<'token' | 'root' | null>(null);
+  const [error, setError] = useState<{ section: 'token' | 'root'; error: AppError } | null>(null);
+
+  async function save(section: 'token' | 'root', input: SaveSettingsInput) {
+    setBusy(section);
+    setError(null);
+    const r = await window.api.saveSettings(input);
+    setBusy(null);
+    if (!r.ok) return setError({ section, error: r.error });
+    onChange(r.data);
+    if (section === 'token') {
+      setToken('');
+      setEditingToken(false);
+    } else {
+      setRootPage('');
+    }
+  }
+
+  async function clearToken() {
+    if (!confirm('Supprimer le token enregistré ? L’app ne pourra plus lire tes mindmaps tant qu’un nouveau token n’est pas saisi.')) return;
+    const r = await window.api.clearToken();
+    if (r.ok) {
+      onChange(r.data);
+      setEditingToken(true);
+    }
+  }
+
+  const onSubmitToken = (e: FormEvent) => {
+    e.preventDefault();
+    if (token.trim()) save('token', { token });
+  };
+  const onSubmitRoot = (e: FormEvent) => {
+    e.preventDefault();
+    if (rootPage.trim()) save('root', { rootPage });
+  };
+
+  return (
+    <div className="settings">
+      <h1>Réglages</h1>
+      {notice && <div className="alert error">{notice.message}</div>}
+      {!settings.encryptionAvailable && (
+        <div className="alert error">Le chiffrement Windows n’est pas disponible : le token ne peut pas être enregistré en sécurité.</div>
+      )}
+
+      <section className="card">
+        <h2>Connexion Notion</h2>
+        {settings.hasToken && !editingToken ? (
+          <div className="row">
+            <span className="ok">✓ Connecté{settings.connectionName ? ` : ${settings.connectionName}` : ''}</span>
+            <span className="spacer" />
+            <button onClick={() => setEditingToken(true)}>Remplacer le token</button>
+            <button className="danger" onClick={clearToken}>Supprimer</button>
+          </div>
+        ) : (
+          <form onSubmit={onSubmitToken}>
+            <label htmlFor="token">Token de la connexion (« API token »)</label>
+            <div className="row">
+              <input
+                id="token"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="ntn_…"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+              />
+              <button type="submit" className="primary" disabled={!token.trim() || busy !== null || !settings.encryptionAvailable}>
+                {busy === 'token' ? 'Vérification…' : 'Enregistrer'}
+              </button>
+              {settings.hasToken && (
+                <button type="button" onClick={() => { setEditingToken(false); setToken(''); }}>
+                  Annuler
+                </button>
+              )}
+            </div>
+            <p className="hint">Le token est vérifié auprès de Notion puis stocké chiffré sur ce poste. Il n’est jamais réaffiché.</p>
+            <details>
+              <summary>Où trouver ce token ?</summary>
+              <ol>
+                <li>
+                  Va sur{' '}
+                  <a href="https://www.notion.so/profile/integrations" target="_blank" rel="noreferrer">
+                    notion.so/profile/integrations
+                  </a>{' '}
+                  → <b>New connection</b>.
+                </li>
+                <li>Nomme-la (ex. « Mindmap »), choisis <b>API token</b> et ton espace de travail, puis crée-la.</li>
+                <li>Copie le token affiché et colle-le ici.</li>
+                <li>Dans l’onglet d’accès de la connexion, ajoute la page qui contiendra tes mindmaps.</li>
+              </ol>
+            </details>
+          </form>
+        )}
+        {error?.section === 'token' && <div className="alert error">{error.error.message}</div>}
+      </section>
+
+      <section className="card">
+        <h2>Page racine</h2>
+        <p className="hint">Les nouvelles mindmaps seront créées sous cette page. Elle doit être partagée avec la connexion Notion.</p>
+        {settings.rootPage && (
+          <div className="row">
+            <span>
+              📄{' '}
+              <a href={settings.rootPage.url} target="_blank" rel="noreferrer">
+                {settings.rootPage.title}
+              </a>
+            </span>
+            <span className="spacer" />
+            <button onClick={() => save('root', { rootPage: '' })} disabled={busy !== null}>
+              Retirer
+            </button>
+          </div>
+        )}
+        <form onSubmit={onSubmitRoot} className="row">
+          <input
+            type="text"
+            spellCheck={false}
+            placeholder="Lien de la page (••• → Copier le lien dans Notion)"
+            value={rootPage}
+            onChange={(e) => setRootPage(e.target.value)}
+            disabled={!settings.hasToken}
+          />
+          <button type="submit" className="primary" disabled={!rootPage.trim() || busy !== null || !settings.hasToken}>
+            {busy === 'root' ? 'Vérification…' : settings.rootPage ? 'Changer' : 'Définir'}
+          </button>
+        </form>
+        {error?.section === 'root' && <div className="alert error">{error.error.message}</div>}
+      </section>
+
+      {settings.hasToken && (
+        <div className="row">
+          <span className="spacer" />
+          <button className="primary" onClick={onDone}>
+            Voir mes mindmaps →
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
