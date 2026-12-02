@@ -1,0 +1,21 @@
+{
+  "name": "notion-mindmap-spikes",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Prototypes jetables de l'étape 0 (voir ../PLAN.md)",
+  "scripts": {
+    "build": "tsc -p .",
+    "peek": "tsc -p . && electron dist/peek/main.js",
+    "protocol": "tsc -p . && electron dist/protocol/main.js",
+    "protocol:unregister": "tsc -p . && electron dist/protocol/main.js --unregister",
+    "api": "tsc -p . && node dist/api/notion-api.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "electron": "^45.6.0",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@notionhq/client": "^5.34.0"
+  }
+}

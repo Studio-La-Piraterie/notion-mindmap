@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Spike 1</title>
+<style>
+  body { font: 13px system-ui, sans-serif; margin: 0; padding: 12px; background: #f6f5f3; color: #222; display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; gap: 8px; }
+  h1 { font-size: 15px; margin: 0; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  input { flex: 1; padding: 5px; }
+  button { padding: 5px 8px; cursor: pointer; }
+  #url { font-size: 11px; color: #555; word-break: break-all; }
+  #status { background: #fff; border: 1px solid #ddd; padding: 6px; border-radius: 4px; }
+  #log { flex: 1; overflow: auto; background: #1e1e1e; color: #ddd; font: 11px Consolas, monospace; padding: 6px; border-radius: 4px; white-space: pre-wrap; }
+  .ok { color: #187a3a; font-weight: 600; } .ko { color: #b3261e; font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>Spike 1 — Notion dans Electron</h1>
+  <div class="row"><input id="target" placeholder="URL ou ID de page Notion"><button id="go">Ouvrir</button></div>
+  <div class="row">
+    <button id="back">◀</button><button id="home">Accueil</button><button id="reload">↻</button><button id="devtools">DevTools</button>
+  </div>
+  <div id="url"></div>
+  <div id="status">Session : …</div>
+  <div class="row">
+    <button id="refresh">Vérifier la session</button>
+    <button id="restart">Redémarrer l'app</button>
+    <button id="clear">Effacer la session</button>
+  </div>
+  <div id="log"></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const logEl = $('log');
+  window.spike.onLog((line) => { logEl.textContent += line + '\n'; logEl.scrollTop = logEl.scrollHeight; });
+  window.spike.onState((s) => { $('url').textContent = (s.title ? s.title + ' — ' : '') + s.url; });
+  async function refresh() {
+    const s = await window.spike.sessionStatus();
+    $('status').innerHTML = 'Session : ' + (s.loggedIn ? '<span class="ok">connecté</span>' : '<span class="ko">non connecté</span>')
+      + ' · cookies Notion : ' + s.notionCookies + (s.tokenExpires ? ' · expire le ' + s.tokenExpires : '');
+  }
+  $('go').onclick = () => window.spike.open($('target').value);
+  $('target').onkeydown = (e) => { if (e.key === 'Enter') window.spike.open($('target').value); };
+  $('back').onclick = () => window.spike.back();
+  $('home').onclick = () => window.spike.home();
+  $('reload').onclick = () => window.spike.reload();
+  $('devtools').onclick = () => window.spike.devtools();
+  $('refresh').onclick = refresh;
+  $('restart').onclick = () => window.spike.restart();
+  $('clear').onclick = () => { if (confirm('Effacer cookies et stockage de la session Notion ?')) window.spike.clearSession().then(refresh); };
+  refresh(); setInterval(refresh, 5000);
+</script>
+</body>
+</html>

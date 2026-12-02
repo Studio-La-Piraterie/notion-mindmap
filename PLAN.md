@@ -9,37 +9,39 @@ Une mindmap = une page « conteneur » :
 
 ```
 📄 Mindmap — Projet X
-   🔗 Ouvrir dans Mindmap   → mindmap://open/<id>
+   🔗 Ouvrir dans Mindmap   → http://localhost:47615/open/<id>
    🗃️ Nœuds (base inline)
 ```
 
-Base « Nœuds » :
+Notion refuse les liens `mindmap://` (API et interface) : le lien pointe vers le petit serveur local de l'app (voir `spikes/RESULTS.md`).
+
+Base « Nœuds » (API `2025-09-03` : une base contient une *data source* ; on mémorise son `data_source_id`) :
 
 | Propriété | Type | Rôle |
 |---|---|---|
 | Nom | Titre | Texte du nœud |
 | Type | Select | `Page` / `Raccourci` |
 | Cible | URL | Pour un raccourci : la page existante visée |
-| Liens | Relation (vers la même base) | Les flèches (nœud → enfants) |
+| Liens | Relation (vers la même base, `single_property`) | Les flèches (nœud → enfants) ; ajoutée après la création de la base |
 | X, Y | Nombre | Position sur le canva |
 | Couleur | Select | Style du nœud |
 
-- Supprimer un nœud = mettre la page à la corbeille Notion (récupérable).
+- Supprimer un nœud = mettre la page à la corbeille Notion (récupérable : le nœud et ses liens réapparaissent si on le restaure).
 - Supprimer un raccourci ne supprime **jamais** la page cible.
 - L'API ne configure pas les vues : masquer X/Y une fois à la main dans Notion.
 
 ## 2. Architecture
 
 **Processus principal (Electron)**
-- Client API Notion (`@notionhq/client`) avec file d'attente limitée à ~3 req/s.
+- Client API Notion (`@notionhq/client`, data sources) avec file d'attente limitée à ~3 req/s ; relations > 25 éléments lues via `pages.properties.retrieve`.
 - Cache local (JSON ou SQLite) : affichage instantané, synchro en fond.
-- Protocole `mindmap://` enregistré sous Windows + instance unique.
-- Token d'intégration saisi dans un écran Réglages, stocké chiffré (`safeStorage`).
+- Instance unique + serveur local `127.0.0.1:47615` (`/open/<id>`) qui ouvre la mindmap et met la fenêtre au premier plan. Ne marche que si l'app tourne : option « lancer au démarrage de Windows, réduite dans la zone de notification ».
+- Token de connexion Notion (« API token ») saisi dans un écran Réglages, stocké chiffré (`safeStorage`) ; token expiré ou révoqué → retour aux Réglages.
 
 **Interface (React + React Flow)**
 - Canva : zoom, déplacement, mini-carte, création / liens / suppression.
 - Recherche dans tout le Notion pour créer un raccourci.
-- Panneau « peek » : `WebContentsView` chargeant `notion.so/<page>`, session persistante ; les liens cliqués restent dans le panneau.
+- Panneau « peek » : `WebContentsView` chargeant `app.notion.com/p/<id>` (accueil : `app.notion.com`, pas `notion.so` qui mène au site vitrine), session `persist:notion` avec `cookies.flushStore()` régulier ; les liens Notion restent dans le panneau, les liens `localhost:47615` sont interceptés, les autres partent dans le navigateur.
 
 **Synchro**
 - Lecture : à l'ouverture, au retour de focus, à la fermeture du peek, et toutes les ~30 s quand l'app est active.
@@ -48,16 +50,13 @@ Base « Nœuds » :
 
 ## 3. Étapes
 
-0. **Lever les risques**
-   1. Le vrai Notion se charge dans un panneau Electron et la connexion marche (y compris Google).
-   2. Notion accepte un lien `mindmap://…` cliquable (sinon : page de redirection ou `http://localhost` servi par l'app).
-   3. L'API crée la base avec la relation vers elle-même.
+0. ~~**Lever les risques**~~ — fait, voir `spikes/RESULTS.md` : panneau Notion ✅, API ✅, `mindmap://` ❌ remplacé par `http://localhost`.
 1. **Squelette** — Electron + Vite + React + TypeScript, écran Réglages, liste des mindmaps.
 2. **Canva en lecture** — nœuds et flèches depuis la base, cache local.
 3. **Édition** — créer (= créer la page), renommer, déplacer, relier, supprimer.
 4. **Side peek** — double-clic → panneau ; rafraîchissement du nœud à la fermeture ; bouton « Ouvrir dans Notion ».
 5. **Raccourcis** — recherche, nœud raccourci au style distinct, ouverture de la cible.
-6. **Nouvelle mindmap** — création depuis l'app (page + base + lien), ouverture via `mindmap://`.
+6. **Nouvelle mindmap** — création depuis l'app (page + lien localhost + base + relation), ouverture via le lien localhost ; option de lancement au démarrage de Windows.
 7. **Finitions** — erreurs, hors ligne, raccourcis clavier, installateur (electron-builder).
 
 ## 4. Hors V1
@@ -67,6 +66,6 @@ Base « Nœuds » :
 - Version Mac.
 
 ## Côté utilisateur
-- Créer l'intégration sur `notion.so/my-integrations` et la partager avec une page racine.
+- Créer une connexion « API token » sur `notion.so/profile/integrations` et lui donner accès à une page racine.
 - Saisir le token dans l'app.
 - Se connecter à Notion dans le panneau au premier lancement.
