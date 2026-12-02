@@ -3,6 +3,9 @@ export const CHANNELS = {
   getSettings: 'settings:get',
   saveSettings: 'settings:save',
   clearToken: 'settings:clear-token',
+  cachedMindmaps: 'mindmaps:cached',
   listMindmaps: 'mindmaps:list',
+  cachedMindmap: 'mindmap:cached',
+  fetchMindmap: 'mindmap:fetch',
   openExternal: 'shell:open-external',
 } as const;

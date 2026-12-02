@@ -16,5 +16,14 @@ describe.skipIf(!token)('NotionService (intégration)', () => {
       expect(m.dataSourceId).toMatch(/^[0-9a-f-]{36}$/);
       expect(m.url).toMatch(/^https:\/\/app\.notion\.com\/p\/[0-9a-f]{32}$/);
     }
+    if (maps.length === 0) return;
+    const data = await notion.loadMindmap(maps[0].dataSourceId);
+    const names = new Map(data.nodes.map((n) => [n.id, n.name]));
+    console.log(
+      data.nodes
+        .map((n) => `- ${n.name} [${n.kind}] (${n.x}, ${n.y}) ${n.color ?? ''} → ${n.links.map((l) => names.get(l) ?? l).join(', ')}`)
+        .join('\n'),
+    );
+    expect(data.nodes.length).toBeGreaterThan(0);
   }, 60_000);
 });

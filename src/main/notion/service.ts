@@ -10,10 +10,11 @@ import {
   type DataSourceObjectResponse,
   type PageObjectResponse,
 } from '@notionhq/client';
-import type { AppError, MindmapSummary, PageRef } from '@shared/types';
+import type { AppError, MindmapData, MindmapNode, MindmapSummary, PageRef } from '@shared/types';
 import { pageAppUrl } from '@shared/notion-ids';
 import { rateLimitedFetch } from './rate-limit';
 import { isMindmapSchema, type SchemaProperty } from './schema';
+import { pageToNode, type RawPage } from './nodes';
 
 export function pageTitle(page: PageObjectResponse): string {
   for (const prop of Object.values(page.properties)) {
@@ -35,6 +36,11 @@ export class NotionService {
   async whoAmI(): Promise<string> {
     const me = await this.client.users.me({});
     return me.name ?? 'Connexion Notion';
+  }
+
+  /** Lit tous les nœuds d'une mindmap. */
+  loadMindmap(dataSourceId: string): Promise<MindmapData> {
+    return new NotionMindmapReader(this.client).load(dataSourceId);
   }
 
   async getPage(pageId: string): Promise<PageRef> {
@@ -82,6 +88,39 @@ export class NotionService {
       }
     }
     return result.sort((a, b) => b.lastEditedTime.localeCompare(a.lastEditedTime));
+  }
+}
+
+export class NotionMindmapReader {
+  constructor(private readonly client: Client) {}
+
+  /** Lit tous les nœuds d'une mindmap (pagination + liens au-delà de 25 complétés). */
+  async load(dataSourceId: string): Promise<MindmapData> {
+    const nodes: MindmapNode[] = [];
+    let cursor: string | undefined;
+    do {
+      const res = await this.client.dataSources.query({ data_source_id: dataSourceId, start_cursor: cursor, page_size: 100 });
+      for (const r of res.results) {
+        if (!isFullPage(r) || r.in_trash) continue;
+        const { node, linksTruncated } = pageToNode(r as unknown as RawPage);
+        if (linksTruncated) node.links = await this.allRelationIds(r.id, linksTruncated.propertyId);
+        nodes.push(node);
+      }
+      cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
+    } while (cursor);
+    return { dataSourceId, nodes, fetchedAt: new Date().toISOString() };
+  }
+
+  private async allRelationIds(pageId: string, propertyId: string): Promise<string[]> {
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const res = await this.client.pages.properties.retrieve({ page_id: pageId, property_id: propertyId, start_cursor: cursor });
+      if (res.object !== 'list') break;
+      for (const item of res.results) if (item.type === 'relation') ids.push(item.relation.id);
+      cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
+    } while (cursor);
+    return ids;
   }
 }
 

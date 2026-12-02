@@ -2,7 +2,7 @@
   "name": "notion-mindmap",
   "productName": "Mindmap",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Mindmaps sur canva infini dont chaque nœud est une page Notion",
   "main": "out/main/index.js",
   "scripts": {
@@ -34,8 +34,9 @@
       ]
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
       "shortcutName": "Mindmap",
@@ -51,6 +52,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "@xyflow/react": "^13.0.3",
     "electron": "^45.6.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",

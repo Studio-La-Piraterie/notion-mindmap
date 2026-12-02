@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AppError, MindmapSummary } from '@shared/types';
 
-type Props = { onAuthError: (e: AppError) => void };
+type Props = { onAuthError: (e: AppError) => void; onOpen: (m: MindmapSummary) => void };
 
 const dateFmt = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 
-export function MindmapListScreen({ onAuthError }: Props) {
+export function MindmapListScreen({ onAuthError, onOpen }: Props) {
   const [items, setItems] = useState<MindmapSummary[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
@@ -20,7 +20,11 @@ export function MindmapListScreen({ onAuthError }: Props) {
     setError(r.error);
   }, [onAuthError]);
 
+  // Liste du cache affichée tout de suite, puis actualisée depuis Notion.
   useEffect(() => {
+    window.api.cachedMindmaps().then((r) => {
+      if (r.ok && r.data) setItems((current) => current ?? r.data!.data);
+    });
     load();
   }, [load]);
 
@@ -58,14 +62,20 @@ export function MindmapListScreen({ onAuthError }: Props) {
       {items && items.length > 0 && (
         <ul className="mindmaps">
           {items.map((m) => (
-            <li key={m.dataSourceId} className="card mindmap">
+            <li key={m.dataSourceId} className="card mindmap clickable" onClick={() => onOpen(m)} title="Ouvrir le canva">
               <span className="icon">{m.icon ?? '🧠'}</span>
               <div className="meta">
                 <div className="title">{m.title}</div>
                 <div className="muted">Modifiée le {dateFmt.format(new Date(m.lastEditedTime))}</div>
               </div>
               <span className="spacer" />
-              <button onClick={() => window.api.openExternal(m.url)} title="Ouvrir la page dans le navigateur">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  window.api.openExternal(m.url);
+                }}
+                title="Ouvrir la page dans le navigateur"
+              >
                 Notion ↗
               </button>
             </li>

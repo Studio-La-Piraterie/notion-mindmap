@@ -52,7 +52,7 @@ Base « Nœuds » (API `2025-09-03` : une base contient une *data source* ; on m
 
 0. ~~**Lever les risques**~~ — fait, voir `spikes/RESULTS.md` : panneau Notion ✅, API ✅, `mindmap://` ❌ remplacé par `http://localhost`.
 1. **Squelette** — Electron + Vite + React + TypeScript, écran Réglages, liste des mindmaps. *(fait : electron-vite 6, React 19 ; une mindmap = une base « Nœuds » reconnue à son schéma, trouvée par la recherche Notion)*
-2. **Canva en lecture** — nœuds et flèches depuis la base, cache local.
+2. **Canva en lecture** — nœuds et flèches depuis la base, cache local. *(fait : React Flow 13, arêtes « flottantes » entre bords de nœuds, nœuds sans X/Y rangés en colonne à droite, relecture à l'ouverture / au focus / toutes les 30 s ; double-clic = ouvre la page dans le navigateur en attendant le panneau)*
 3. **Édition** — créer (= créer la page), renommer, déplacer, relier, supprimer.
 4. **Side peek** — double-clic → panneau ; rafraîchissement du nœud à la fermeture ; bouton « Ouvrir dans Notion ».
 5. **Raccourcis** — recherche, nœud raccourci au style distinct, ouverture de la cible.
