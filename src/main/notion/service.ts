@@ -11,7 +11,7 @@ import {
   type DataSourceObjectResponse,
   type PageObjectResponse,
 } from '@notionhq/client';
-import type { AppError, MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodePosition, PageHit, PageRef, PlaceHit } from '@shared/types';
+import type { AppError, MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodePosition, PageHit, PageRef, PlaceHit, PlaceNode } from '@shared/types';
 import { pageAppUrl, parsePageId } from '@shared/notion-ids';
 import { rateLimitedFetch } from './rate-limit';
 import { isMindmapSchema, type SchemaProperty } from './schema';
@@ -19,7 +19,7 @@ import { pageToNode, type RawPage } from './nodes';
 import { applyLinkDelta, edgeStylesProps, linksProps, MAX_LINKS, newNodeProps, nodeStyleProps, positionProps, titleProps } from './writes';
 import { planStyleSchema } from './style-schema';
 import { linksProperty, MINDMAP_ICON, newNodesProperties, NODES_DB_TITLE, OPEN_LINK_LABEL, openLinkUrl } from './new-mindmap';
-import { dataSourcePlace, titlePropertyName } from './places';
+import { blockPlaceKind, databaseEntryPlaces, dataSourcePlace, titlePropertyName } from './places';
 import { mergeEdgeStyles, type ColorName, type EdgeStyleSet, type NodeStylePatch } from '@shared/styles';
 
 export function pageTitle(page: PageObjectResponse): string {
@@ -130,6 +130,55 @@ export class NotionService {
     return hits.slice(0, SEARCH_LIMIT);
   }
 
+  /**
+   * Sous-pages et bases d'une page, dans l'ordre de la page, comme la barre latérale de Notion : on regarde aussi
+   * dans les colonnes, bascules et titres dépliables (au plus 3 niveaux, 25 lectures de blocs par page).
+   */
+  async placeChildren(pageId: string, exclude: ReadonlySet<string> = new Set()): Promise<PlaceNode[]> {
+    const out: PlaceNode[] = [];
+    let budget = 25;
+    const walk = async (blockId: string, depth: number): Promise<void> => {
+      let cursor: string | undefined;
+      do {
+        if (budget-- <= 0) return;
+        const res = await this.client.blocks.children.list({ block_id: blockId, start_cursor: cursor, page_size: 100 });
+        for (const b of res.results) {
+          if (!('type' in b) || b.in_trash) continue;
+          const kind = blockPlaceKind(b);
+          if (kind === 'page' && b.type === 'child_page') {
+            out.push({ kind: 'page', id: b.id, title: b.child_page.title.trim() || 'Sans titre', icon: null, url: pageAppUrl(b.id), hasChildren: b.has_children });
+          } else if (kind === 'database') {
+            out.push(...(await this.databasePlaces(b.id, exclude)).map((p) => ({ ...p, hasChildren: true })));
+          } else if (kind === 'container' && depth < 3) {
+            await walk(b.id, depth + 1);
+          }
+        }
+        cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
+      } while (cursor);
+    };
+    await walk(pageId, 0);
+    return out;
+  }
+
+  /** Lignes d'une base pour l'arbre des endroits (les 50 premières, dans l'ordre par défaut de Notion). */
+  async databaseRows(dataSourceId: string): Promise<PlaceNode[]> {
+    const res = await this.client.dataSources.query({ data_source_id: dataSourceId, page_size: 50 });
+    return res.results
+      .filter((r): r is PageObjectResponse => isFullPage(r) && !r.in_trash)
+      .map((r) => ({ ...pageHit(r), kind: 'page' as const, hasChildren: true }));
+  }
+
+  /** Bases proposables d'un bloc base (une par data source, une requête) ; vide pour une vue liée d'une base non partagée. */
+  private async databasePlaces(databaseId: string, exclude: ReadonlySet<string> = new Set()): Promise<PlaceHit[]> {
+    try {
+      const db = await this.client.databases.retrieve({ database_id: databaseId });
+      return isFullDatabase(db) ? databaseEntryPlaces(db, exclude) : [];
+    } catch (e) {
+      if (toAppError(e).code === 'not_found' || (APIResponseError.isAPIResponseError(e) && e.code === APIErrorCode.ValidationError)) return [];
+      throw e;
+    }
+  }
+
   /** Lien collé : une page, sinon une base (une entrée par data source). */
   private async placesById(id: string): Promise<PlaceHit[]> {
     try {
@@ -138,20 +187,7 @@ export class NotionService {
     } catch (e) {
       if (!APIResponseError.isAPIResponseError(e)) throw e;
     }
-    try {
-      const db = await this.client.databases.retrieve({ database_id: id });
-      if (!isFullDatabase(db)) return [];
-      const places: PlaceHit[] = [];
-      for (const ref of db.data_sources) {
-        const ds = await this.client.dataSources.retrieve({ data_source_id: ref.id });
-        const place = isFullDataSource(ds) ? dataSourcePlace(ds) : null;
-        if (place) places.push(place);
-      }
-      return places;
-    } catch (e) {
-      if (toAppError(e).code === 'not_found' || (APIResponseError.isAPIResponseError(e) && e.code === APIErrorCode.ValidationError)) return [];
-      throw e;
-    }
+    return this.databasePlaces(id);
   }
 
   /** Toutes les mindmaps visibles par la connexion : bases « Nœuds » reconnues + leur page conteneur. */
@@ -222,6 +258,9 @@ export class NotionService {
     if (place.kind === 'database') {
       const target = await this.client.dataSources.retrieve({ data_source_id: place.id });
       if (!isFullDataSource(target)) throw new Error('Réponse partielle pour la base choisie');
+      if (isMindmapSchema(target.id, target.properties as Record<string, SchemaProperty>)) {
+        throw new Error('Cette base est la base « Nœuds » d’une mindmap : y ajouter une ligne créerait un nœud. Choisis un autre endroit.');
+      }
       titleProp = titlePropertyName(target.properties) ?? 'title';
       parent = { type: 'data_source_id', data_source_id: place.id };
     } else {

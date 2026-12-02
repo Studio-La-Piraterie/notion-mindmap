@@ -1,6 +1,6 @@
 // Canaux IPC entre l'interface et le processus principal. Tout renvoie un Result (jamais d'exception).
 import { ipcMain } from 'electron';
-import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodeKind, NodePosition, PageHit, PlaceHit, Result, SaveSettingsInput, SettingsState } from '@shared/types';
+import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodeKind, NodePosition, PageHit, PlaceHit, PlaceNode, Result, SaveSettingsInput, SettingsState } from '@shared/types';
 import { parsePageId } from '@shared/notion-ids';
 import { CHANNELS } from '@shared/channels';
 import { settings } from './settings';
@@ -100,6 +100,10 @@ async function listMindmaps(): Promise<Result<MindmapSummary[]>> {
   return r;
 }
 
+/** Arbre des endroits (fenêtre « Nouvelle mindmap ») : chaque page dépliée est relue au plus toutes les 5 min. */
+const placeCache = new Map<string, { at: number; data: PlaceNode[] }>();
+const PLACE_CACHE_MS = 5 * 60_000;
+
 /** Ajoute (ou remplace) une mindmap dans la liste en cache, en tête. */
 function cacheSummary(m: MindmapSummary) {
   const list = cache.getList()?.data ?? [];
@@ -117,6 +121,7 @@ async function createMindmap(input: unknown): Promise<Result<MindmapSummary>> {
   const target = { kind: place.kind as 'page' | 'database', id: place.id };
   const r = await withToken((api) => (inPlace ? api.addMindmapToPage(target.id) : api.createMindmap(n, target)));
   if (r.ok) {
+    placeCache.clear(); // la nouvelle page doit apparaître dans l'arbre
     created.set(r.data.dataSourceId, { summary: r.data, at: Date.now() });
     cacheSummary(r.data);
   }
@@ -279,6 +284,17 @@ export function registerIpc(opts: { onBackgroundChange: (on: boolean) => void; t
     if (typeof query !== 'string' || query.length > 2000) return fail('invalid_input', 'Recherche invalide.');
     return withToken((api) => api.searchPlaces(query));
   });
+  ipcMain.handle(CHANNELS.placeChildren, async (_e, kind: unknown, id: unknown): Promise<Result<PlaceNode[]>> => {
+    if ((kind !== 'page' && kind !== 'database') || !isId(id)) return fail('invalid_input', 'Endroit invalide.');
+    const key = `${kind}:${canonicalId(id) ?? id}`;
+    const hit = placeCache.get(key);
+    if (hit && Date.now() - hit.at < PLACE_CACHE_MS) return { ok: true, data: hit.data };
+    // Bases « Nœuds » des mindmaps connues : pas proposées (y ajouter une ligne créerait un nœud).
+    const known = new Set((cache.getList()?.data ?? []).map((m) => canonicalId(m.dataSourceId) ?? m.dataSourceId));
+    const r = await withToken((api) => (kind === 'page' ? api.placeChildren(id, known) : api.databaseRows(id)));
+    if (r.ok) placeCache.set(key, { at: Date.now(), data: r.data });
+    return r;
+  });
   ipcMain.handle(CHANNELS.takeOpenRequest, () => opts.takeOpenRequest());
   ipcMain.handle(CHANNELS.getSettings, async (): Promise<Result<SettingsState>> => ({ ok: true, data: await state() }));
   ipcMain.handle(CHANNELS.saveSettings, (_e, input: SaveSettingsInput) => saveSettings(input ?? {}));
@@ -287,6 +303,7 @@ export function registerIpc(opts: { onBackgroundChange: (on: boolean) => void; t
     cache.clear();
     live.clear();
     created.clear();
+    placeCache.clear();
     service = null;
     return { ok: true, data: await state() };
   });

@@ -14,6 +14,7 @@ const api: MindmapApi = {
   fetchMindmap: (id, full) => ipcRenderer.invoke(CHANNELS.fetchMindmap, id, full),
   openExternal: (url) => ipcRenderer.invoke(CHANNELS.openExternal, url),
   searchPlaces: (query) => ipcRenderer.invoke(CHANNELS.searchPlaces, query),
+  placeChildren: (kind, id) => ipcRenderer.invoke(CHANNELS.placeChildren, kind, id),
   createMindmap: (input) => ipcRenderer.invoke(CHANNELS.createMindmap, input),
   takeOpenRequest: () => ipcRenderer.invoke(CHANNELS.takeOpenRequest),
   onOpenRequest: (listener) => {

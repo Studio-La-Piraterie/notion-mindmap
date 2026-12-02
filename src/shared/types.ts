@@ -106,6 +106,9 @@ export type PageHit = { id: string; title: string; icon: string | null; url: str
 /** Endroit où créer une mindmap : une page, ou une base (id = sa data source) dont elle devient une ligne. */
 export type PlaceHit = PageHit & { kind: 'page' | 'database' };
 
+/** Entrée de l'arbre des endroits ; `hasChildren` : page avec du contenu (peut-être des sous-pages), ou base (ses lignes). */
+export type PlaceNode = PlaceHit & { hasChildren: boolean };
+
 export type NewMindmapInput = {
   /** Ignoré avec `inPlace` (la mindmap prend le titre de la page). */
   name: string;
@@ -133,6 +136,11 @@ export interface MindmapApi {
   listMindmaps(): Promise<Result<MindmapSummary[]>>;
   /** Pages et bases où créer une mindmap (vide : les plus récentes) ; un lien Notion collé donne sa page ou sa base. */
   searchPlaces(query: string): Promise<Result<PlaceHit[]>>;
+  /**
+   * Enfants d'un endroit dans l'arbre : sous-pages et bases d'une page (y compris dans des colonnes ou des bascules),
+   * ou lignes d'une base (les 50 premières).
+   */
+  placeChildren(kind: 'page' | 'database', id: string): Promise<Result<PlaceNode[]>>;
   /** Crée une mindmap : sous-page, nouvelle ligne d'une base, ou dans une page existante. */
   createMindmap(input: NewMindmapInput): Promise<Result<MindmapSummary>>;
   /** Mindmap demandée par un lien « Ouvrir dans Mindmap » et pas encore ouverte, sinon null. */

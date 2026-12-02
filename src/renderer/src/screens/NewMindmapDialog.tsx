@@ -1,7 +1,8 @@
 // Fenêtre « Nouvelle mindmap » : un nom et l'endroit où la créer — sous une page (page racine par défaut),
 // comme nouvelle ligne d'une base, ou directement dans une page existante.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { AppError, MindmapSummary, PageRef, PlaceHit } from '@shared/types';
+import type { AppError, MindmapSummary, PageRef, PlaceHit, PlaceNode } from '@shared/types';
+import { placeKey, treeRows, type ChildrenState } from './placeTree';
 
 const DEBOUNCE_MS = 250;
 
@@ -36,11 +37,51 @@ export function NewMindmapDialog({ rootPage, onCreated, onAuthError, onClose }: 
   const [error, setError] = useState<string | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
 
+  // Arbre de la page racine (champ de recherche vide), déplié à la demande.
+  const root: PlaceNode | null = rootPage ? { ...rootPage, icon: null, kind: 'page', hasChildren: true } : null;
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(rootPage ? [placeKey({ kind: 'page', id: rootPage.id })] : []));
+  const [children, setChildren] = useState<Map<string, ChildrenState>>(() => new Map());
+  const requested = useRef(new Set<string>());
+  const treeMode = choosing && !!root && query.trim() === '';
+
+  // Lit les enfants des pages dépliées qui ne l'ont pas encore été.
+  useEffect(() => {
+    if (!treeMode) return;
+    for (const key of expanded) {
+      if (requested.current.has(key)) continue;
+      requested.current.add(key);
+      const [kind, id] = key.split(':') as ['page' | 'database', string];
+      void window.api.placeChildren(kind, id).then((r) => {
+        setChildren((m) => new Map(m).set(key, r.ok ? r.data : { error: r.error.message }));
+        if (!r.ok) requested.current.delete(key); // on pourra réessayer en repliant / dépliant
+      });
+    }
+  }, [expanded, treeMode]);
+
+  const toggle = (id: string) => {
+    const opening = !expanded.has(id);
+    const known = children.get(id);
+    // Rouvrir une page dont la lecture a échoué : on relit.
+    if (opening && known && 'error' in known) {
+      setChildren((m) => {
+        const next = new Map(m);
+        next.delete(id);
+        return next;
+      });
+    }
+    setExpanded((s) => {
+      const next = new Set(s);
+      if (opening) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
   useEffect(() => nameInput.current?.focus(), []);
 
   // Recherche de l'endroit (pages et bases partagées avec la connexion), après une courte pause de frappe.
   useEffect(() => {
-    if (!choosing) return;
+    if (!choosing || treeMode) return;
     let stale = false;
     const timer = setTimeout(async () => {
       const r = await window.api.searchPlaces(query);
@@ -54,7 +95,7 @@ export function NewMindmapDialog({ rootPage, onCreated, onAuthError, onClose }: 
       stale = true;
       clearTimeout(timer);
     };
-  }, [query, choosing]);
+  }, [query, choosing, treeMode]);
 
   const direct = inPlace && place?.kind === 'page';
 
@@ -119,6 +160,32 @@ export function NewMindmapDialog({ rootPage, onCreated, onAuthError, onClose }: 
               aria-label="Chercher la page ou la base où créer la mindmap"
               autoFocus={!!place}
             />
+            {treeMode && root ? (
+              <ul className="picker-list place-tree">
+                {treeRows(root, expanded, children).map((row) =>
+                  row.type === 'node' ? (
+                    <li key={placeKey(row.node) + ':' + row.depth} style={{ paddingLeft: row.depth * 16 }}>
+                      <span className="tree-toggle">
+                        {row.expandable && (
+                          <button type="button" onClick={() => toggle(placeKey(row.node))} aria-label={row.open ? 'Replier' : 'Déplier'} title={row.open ? 'Replier' : 'Déplier'}>
+                            {row.open ? '▾' : '▸'}
+                          </button>
+                        )}
+                      </span>
+                      <button type="button" onClick={() => pick(row.node)} title={row.node.url} className={row.node.id === place?.id ? 'active' : undefined}>
+                        <span className="picker-icon">{row.node.icon ?? (row.node.kind === 'database' ? '🗃️' : '📄')}</span>
+                        <span className="picker-name">{row.node.title}</span>
+                        {row.node.kind === 'database' && <span className="muted">base</span>}
+                      </button>
+                    </li>
+                  ) : (
+                    <li key={row.type + row.key} className={row.type === 'error' ? 'sync-error picker-empty' : 'muted picker-empty'} style={{ paddingLeft: row.depth * 16 + 24 }}>
+                      {row.type === 'error' ? row.message : row.type === 'loading' ? 'Chargement…' : 'Rien dedans'}
+                    </li>
+                  ),
+                )}
+              </ul>
+            ) : (
             <ul className="picker-list">
               {hits?.map((h) => (
                 <li key={h.kind + h.id}>
@@ -133,7 +200,10 @@ export function NewMindmapDialog({ rootPage, onCreated, onAuthError, onClose }: 
               {hits?.length === 0 && <li className="muted picker-empty">Aucune page ni base trouvée.</li>}
               {searchError && <li className="sync-error picker-empty">{searchError}</li>}
             </ul>
-            <p className="hint">Seules les pages et bases partagées avec la connexion Notion sont proposées. Une base : la mindmap en devient une ligne.</p>
+            )}
+            <p className="hint">
+              {root ? 'Arbre de la page racine, ou tape pour chercher dans tout ce qui est partagé avec la connexion Notion.' : 'Seules les pages et bases partagées avec la connexion Notion sont proposées.'} Une base : la mindmap en devient une ligne.
+            </p>
           </>
         )}
 

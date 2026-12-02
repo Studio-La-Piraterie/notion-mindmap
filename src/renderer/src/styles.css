@@ -212,3 +212,7 @@ label.check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer;
 label.check input { margin-top: 3px; }
 .picker input[type='checkbox'] { width: auto; padding: 0; }
 .new-mindmap label.check { font-weight: 400; margin-top: 2px; }
+.place-tree li { display: flex; align-items: center; }
+.place-tree li > button { flex: 1; min-width: 0; }
+.tree-toggle { width: 22px; flex: none; display: flex; justify-content: center; }
+.picker-list .tree-toggle button { width: 20px; height: 22px; padding: 0; justify-content: center; color: var(--muted, #787774); font-size: 12px; }
