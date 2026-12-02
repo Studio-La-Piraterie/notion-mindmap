@@ -74,7 +74,7 @@ export function MindmapListScreen({ onAuthError, onOpen }: Props) {
                   e.stopPropagation();
                   window.api.openExternal(m.url);
                 }}
-                title="Ouvrir la page dans le navigateur"
+                title="Ouvrir la page dans Notion"
               >
                 Notion ↗
               </button>

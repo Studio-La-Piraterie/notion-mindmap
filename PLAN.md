@@ -42,6 +42,7 @@ Base « Nœuds » (API `2025-09-03` : une base contient une *data source* ; on m
 - Canva : zoom, déplacement, mini-carte, création / liens / suppression.
 - Recherche dans tout le Notion pour créer un raccourci.
 - Panneau « peek » : `WebContentsView` chargeant `app.notion.com/p/<id>` (accueil : `app.notion.com`, pas `notion.so` qui mène au site vitrine), session `persist:notion` avec `cookies.flushStore()` régulier ; les liens Notion restent dans le panneau, les liens `localhost:47615` sont interceptés, les autres partent dans le navigateur.
+- Ouvrir une page hors de l'app = **toujours l'app de bureau Notion** (`notion://www.notion.so/<id>`), jamais le navigateur ; le navigateur ne sert qu'aux liens non Notion ou si l'app Notion n'est pas installée.
 
 **Synchro**
 - Lecture : à l'ouverture, au retour de focus, à la fermeture du peek, et toutes les ~30 s quand l'app est active.
@@ -52,9 +53,9 @@ Base « Nœuds » (API `2025-09-03` : une base contient une *data source* ; on m
 
 0. ~~**Lever les risques**~~ — fait, voir `spikes/RESULTS.md` : panneau Notion ✅, API ✅, `mindmap://` ❌ remplacé par `http://localhost`.
 1. **Squelette** — Electron + Vite + React + TypeScript, écran Réglages, liste des mindmaps. *(fait : electron-vite 6, React 19 ; une mindmap = une base « Nœuds » reconnue à son schéma, trouvée par la recherche Notion)*
-2. **Canva en lecture** — nœuds et flèches depuis la base, cache local. *(fait : React Flow 13, arêtes « flottantes » entre bords de nœuds, nœuds sans X/Y rangés en colonne à droite, relecture à l'ouverture / au focus / toutes les 30 s ; double-clic = ouvre la page dans le navigateur en attendant le panneau)*
+2. **Canva en lecture** — nœuds et flèches depuis la base, cache local. *(fait : React Flow 13, arêtes « flottantes » entre bords de nœuds, nœuds sans X/Y rangés en colonne à droite, relecture à l'ouverture / au focus / toutes les 30 s ; double-clic = ouvre la page dans l'app Notion en attendant le panneau)*
 3. **Édition** — créer (= créer la page), renommer, déplacer, relier, supprimer.
-4. **Side peek** — double-clic → panneau ; rafraîchissement du nœud à la fermeture ; bouton « Ouvrir dans Notion ».
+4. **Side peek** — ouvrir un nœud l'affiche dans le panneau de l'app Mindmap (plus dans Notion) ; rafraîchissement du nœud à la fermeture ; bouton « Ouvrir dans Notion » (app de bureau).
 5. **Raccourcis** — recherche, nœud raccourci au style distinct, ouverture de la cible.
 6. **Nouvelle mindmap** — création depuis l'app (page + lien localhost + base + relation), ouverture via le lien localhost ; option de lancement au démarrage de Windows.
 7. **Finitions** — erreurs, hors ligne, raccourcis clavier, installateur (electron-builder).

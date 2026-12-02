@@ -1,7 +1,8 @@
 // Point d'entrée du processus principal.
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import { registerIpc } from './ipc';
+import { openLink } from './open-link';
 
 // Même dossier de données en dev et une fois installée (réglages, token chiffré) : %APPDATA%/notion-mindmap
 app.setPath('userData', path.join(app.getPath('appData'), 'notion-mindmap'));
@@ -27,9 +28,9 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => mainWindow?.show());
   mainWindow.on('closed', () => (mainWindow = null));
 
-  // L'interface ne navigue jamais ailleurs ; les liens web partent dans le navigateur.
+  // L'interface ne navigue jamais ailleurs ; les liens partent dans Notion ou le navigateur.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//i.test(url)) shell.openExternal(url);
+    void openLink(url);
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (e, url) => {

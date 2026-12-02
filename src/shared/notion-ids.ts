@@ -35,3 +35,23 @@ export function toDashedId(id: string): string {
 export function pageAppUrl(id: string): string {
   return `${APP_ORIGIN}/p/${id.replace(/-/g, '').toLowerCase()}`;
 }
+
+const NOTION_HOSTS = /(^|\.)notion\.(so|com)$/i;
+
+/**
+ * Lien équivalent pour l'app de bureau Notion (protocole notion://), ou null si le lien
+ * ne désigne pas une page Notion.
+ */
+export function notionDesktopUrl(url: string): string | null {
+  let host: string;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:') return null;
+    host = parsed.hostname;
+  } catch {
+    return null;
+  }
+  if (!NOTION_HOSTS.test(host)) return null;
+  const id = parsePageId(url);
+  return id ? `notion://www.notion.so/${id}` : null;
+}

@@ -44,7 +44,7 @@ export function MindmapScreen({ mindmap, onBack, onAuthError }: Props) {
         <button onClick={refresh} disabled={sync.status === 'syncing'} title="Relire depuis Notion">
           ↻
         </button>
-        <button onClick={() => window.api.openExternal(mindmap.url)} title="Ouvrir la page dans le navigateur">
+        <button onClick={() => window.api.openExternal(mindmap.url)} title="Ouvrir la page dans Notion">
           Notion ↗
         </button>
       </div>
@@ -69,7 +69,7 @@ export function MindmapScreen({ mindmap, onBack, onAuthError }: Props) {
 }
 
 function Canvas({ graph }: { graph: FlowGraph }) {
-  // Double-clic : ouvre la page (ou la cible d'un raccourci) dans le navigateur, en attendant le panneau latéral (étape 4).
+  // Double-clic : ouvre la page (ou la cible d'un raccourci) dans l'app Notion, en attendant le panneau latéral (étape 4).
   const onNodeDoubleClick = (_: unknown, n: MindFlowNode) => {
     const node = n.data.node;
     window.api.openExternal(node.kind === 'shortcut' && node.target ? node.target : node.url);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageAppUrl, parsePageId, toDashedId } from './notion-ids';
+import { notionDesktopUrl, pageAppUrl, parsePageId, toDashedId } from './notion-ids';
 
 const ID = '42a6f18e4aec80e89cecf390f9ad84f1';
 
@@ -27,5 +27,20 @@ describe('toDashedId / pageAppUrl', () => {
   it('formate les ID', () => {
     expect(toDashedId(ID)).toBe('42a6f18e-4aec-80e8-9cec-f390f9ad84f1');
     expect(pageAppUrl('42a6f18e-4aec-80e8-9cec-f390f9ad84f1')).toBe(`https://app.notion.com/p/${ID}`);
+  });
+});
+
+describe('notionDesktopUrl', () => {
+  it('convertit les liens de pages Notion vers le protocole notion://', () => {
+    expect(notionDesktopUrl(`https://app.notion.com/p/${ID}`)).toBe(`notion://www.notion.so/${ID}`);
+    expect(notionDesktopUrl(`https://www.notion.so/Titre-${ID}`)).toBe(`notion://www.notion.so/${ID}`);
+    expect(notionDesktopUrl(`https://www.notion.so/espace/Base-${'a'.repeat(32)}?p=${ID}`)).toBe(`notion://www.notion.so/${ID}`);
+  });
+  it('laisse les autres liens au navigateur', () => {
+    expect(notionDesktopUrl(`https://example.com/${ID}`)).toBeNull();
+    expect(notionDesktopUrl(`https://evilnotion.so/${ID}`)).toBeNull();
+    expect(notionDesktopUrl(`http://www.notion.so/${ID}`)).toBeNull();
+    expect(notionDesktopUrl('https://www.notion.so/')).toBeNull();
+    expect(notionDesktopUrl('pas un lien')).toBeNull();
   });
 });

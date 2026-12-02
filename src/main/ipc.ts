@@ -1,11 +1,12 @@
 // Canaux IPC entre l'interface et le processus principal. Tout renvoie un Result (jamais d'exception).
-import { ipcMain, shell } from 'electron';
+import { ipcMain } from 'electron';
 import type { Cached, MindmapData, MindmapSummary, Result, SaveSettingsInput, SettingsState } from '@shared/types';
 import { parsePageId } from '@shared/notion-ids';
 import { CHANNELS } from '@shared/channels';
 import { settings } from './settings';
 import { cache } from './cache';
 import { NotionService, toAppError } from './notion/service';
+import { openLink } from './open-link';
 
 let service: { token: string; api: NotionService } | null = null;
 function notion(token: string): NotionService {
@@ -95,8 +96,5 @@ export function registerIpc() {
     isId(id) ? { ok: true, data: cache.getMindmap(id) } : fail('invalid_input', 'Identifiant de mindmap invalide.'),
   );
   ipcMain.handle(CHANNELS.fetchMindmap, (_e, id: unknown) => fetchMindmap(id));
-  ipcMain.handle(CHANNELS.openExternal, async (_e, url: string) => {
-    // Seuls les liens web sont ouverts dans le navigateur.
-    if (typeof url === 'string' && /^https:\/\//i.test(url)) await shell.openExternal(url);
-  });
+  ipcMain.handle(CHANNELS.openExternal, (_e, url: unknown) => openLink(url));
 }
