@@ -28,6 +28,13 @@ describe('écritures de style', () => {
     expect(newNodeProps('Note', 0, 0, 'text').Type).toEqual({ select: { name: 'Texte' } });
   });
 
+  it('crée un raccourci avec sa cible', () => {
+    const p = newNodeProps('Doc', 1, 2, 'shortcut', 'https://app.notion.com/p/abc');
+    expect(p.Type).toEqual({ select: { name: 'Raccourci' } });
+    expect(p).toMatchObject({ Cible: { url: 'https://app.notion.com/p/abc' } });
+    expect(newNodeProps('Nœud', 0, 0)).not.toHaveProperty('Cible');
+  });
+
   it('découpe un long texte sans couper un emoji', () => {
     const text = 'a'.repeat(1999) + '😀' + 'b';
     const chunks = textChunks(text);

@@ -1,6 +1,6 @@
 // Modifications locales d'une mindmap (appliquées tout de suite, avant l'écriture dans Notion).
 // Fonctions pures, testées.
-import type { MindmapData, MindmapNode, NodePosition } from '@shared/types';
+import type { MindmapData, MindmapNode, NodeKind, NodePosition } from '@shared/types';
 import { patchEdgeStyle, type EdgeStylePatch, type EdgeStyles, type NodeStyle } from '@shared/styles';
 
 const TEMP_PREFIX = 'tmp-';
@@ -16,7 +16,7 @@ export const CHILD_STEP_Y = 70;
 type Patch = (d: MindmapData) => MindmapData;
 const mapNodes = (f: (n: MindmapNode) => MindmapNode): Patch => (d) => ({ ...d, nodes: d.nodes.map(f) });
 
-export function draftNode(id: string, x: number, y: number, kind: 'page' | 'text' = 'page', style: Partial<NodeStyle> = {}): MindmapNode {
+export function draftNode(id: string, x: number, y: number, kind: NodeKind = 'page', style: Partial<NodeStyle> = {}): MindmapNode {
   return { id, name: '', kind, target: null, x, y, color: null, links: [], icon: null, url: '', lastEditedTime: '', ...style };
 }
 

@@ -9,6 +9,7 @@ const api: MindmapApi = {
   clearToken: () => ipcRenderer.invoke(CHANNELS.clearToken),
   cachedMindmaps: () => ipcRenderer.invoke(CHANNELS.cachedMindmaps),
   listMindmaps: () => ipcRenderer.invoke(CHANNELS.listMindmaps),
+  searchPages: (query, exclude) => ipcRenderer.invoke(CHANNELS.searchPages, query, exclude),
   cachedMindmap: (id) => ipcRenderer.invoke(CHANNELS.cachedMindmap, id),
   fetchMindmap: (id, full) => ipcRenderer.invoke(CHANNELS.fetchMindmap, id, full),
   openExternal: (url) => ipcRenderer.invoke(CHANNELS.openExternal, url),

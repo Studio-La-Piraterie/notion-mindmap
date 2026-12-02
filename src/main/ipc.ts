@@ -1,6 +1,6 @@
 // Canaux IPC entre l'interface et le processus principal. Tout renvoie un Result (jamais d'exception).
 import { ipcMain } from 'electron';
-import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodePosition, Result, SaveSettingsInput, SettingsState } from '@shared/types';
+import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodeKind, NodePosition, PageHit, Result, SaveSettingsInput, SettingsState } from '@shared/types';
 import { parsePageId } from '@shared/notion-ids';
 import { CHANNELS } from '@shared/channels';
 import { settings } from './settings';
@@ -8,7 +8,7 @@ import { cache } from './cache';
 import { NotionService, toAppError } from './notion/service';
 import { openLink } from './open-link';
 import { MAX_LINKS, MAX_NAME } from './notion/writes';
-import { changesSince, mergeChanged } from './notion/incremental';
+import { changesSince, mergeChanged, RecentlyTrashed } from './notion/incremental';
 import { canonicalId, cleanEdgeStyleSet, isBoxSize, isColor, isFontSize, isShape, type NodeStylePatch } from '@shared/styles';
 
 let service: { token: string; api: NotionService } | null = null;
@@ -79,6 +79,16 @@ async function listMindmaps(): Promise<Result<MindmapSummary[]>> {
 
 /** Dernière lecture de chaque mindmap ouverte (base des relectures rapides). */
 const live = new Map<string, { data: MindmapData; fullAt: number }>();
+/**
+ * Nœuds mis à la corbeille depuis l'app : retirés tout de suite de la dernière lecture, et ignorés quelque temps
+ * (une relecture rapide ne voit pas les suppressions, et Notion renvoie encore la page quelques secondes).
+ */
+const trashed = new RecentlyTrashed();
+function forgetNodes(ids: string[]) {
+  trashed.add(ids);
+  for (const entry of live.values()) entry.data = { ...entry.data, nodes: trashed.filter(entry.data.nodes) };
+}
+
 /** Relecture complète au moins toutes les 30 s : elle seule voit les nœuds supprimés par les autres. */
 const FULL_EVERY_MS = 30_000;
 
@@ -96,6 +106,7 @@ async function fetchMindmap(dataSourceId: unknown, full: unknown): Promise<Resul
     return { dataSourceId, nodes: mergeChanged(prev.data.nodes, changed), fetchedAt: new Date().toISOString() };
   });
   if (!r.ok) return r;
+  r.data.nodes = trashed.filter(r.data.nodes);
   const same = prev && JSON.stringify(prev.data.nodes) === JSON.stringify(r.data.nodes);
   live.set(dataSourceId, { data: r.data, fullAt: quick ? prev.fullAt : Date.now() });
   if (!same) cache.setMindmap(r.data);
@@ -109,12 +120,25 @@ const isCoord = (v: unknown): v is number => typeof v === 'number' && Number.isF
 const isName = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= MAX_NAME;
 const badInput = (what: string) => fail('invalid_input', `Modification refusée : ${what}.`);
 
+/** Lien http(s) raisonnable (cible d'un raccourci). */
+const isLink = (v: unknown): v is string => {
+  if (typeof v !== 'string' || v.length > 2000) return false;
+  try {
+    return ['http:', 'https:'].includes(new URL(v).protocol);
+  } catch {
+    return false;
+  }
+};
+const isEmoji = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 16 && !/[\w\s<>]/.test(v);
+
 async function createNode(input: unknown): Promise<Result<MindmapNode>> {
   const i = input as Record<string, unknown> | null;
   if (!i || !isId(i.dataSourceId) || !isName(i.name) || !isCoord(i.x) || !isCoord(i.y)) return badInput('nœud invalide');
   const parent = i.parent as { id?: unknown } | null | undefined;
   if (parent != null && !isId(parent.id)) return badInput('parent invalide');
-  if (i.kind !== undefined && i.kind !== 'page' && i.kind !== 'text') return badInput('type de nœud invalide');
+  if (i.kind !== undefined && i.kind !== 'page' && i.kind !== 'text' && i.kind !== 'shortcut') return badInput('type de nœud invalide');
+  if (i.kind === 'shortcut' && !isLink(i.target)) return badInput('lien du raccourci invalide');
+  if (i.icon != null && !isEmoji(i.icon)) return badInput('icône invalide');
   return withToken((api) =>
     api.createNode({
       dataSourceId: i.dataSourceId as string,
@@ -122,7 +146,9 @@ async function createNode(input: unknown): Promise<Result<MindmapNode>> {
       x: i.x as number,
       y: i.y as number,
       parent: parent ? { id: parent.id as string } : null,
-      kind: i.kind as 'page' | 'text' | undefined,
+      kind: i.kind as NodeKind | undefined,
+      target: i.kind === 'shortcut' ? (i.target as string) : null,
+      icon: (i.icon as string | null | undefined) ?? null,
     }),
   );
 }
@@ -168,11 +194,19 @@ function registerEditing() {
   });
   ipcMain.handle(CHANNELS.trashNodes, async (_e, ids: unknown): Promise<Result<void>> => {
     if (!isIdList(ids, 500)) return badInput('nœuds invalides');
-    return withToken((api) => api.trashNodes(ids));
+    const r = await withToken((api) => api.trashNodes(ids));
+    if (r.ok) forgetNodes(ids);
+    return r;
   });
   ipcMain.handle(CHANNELS.restoreNodes, async (_e, ids: unknown): Promise<Result<void>> => {
     if (!isIdList(ids, 500)) return badInput('nœuds invalides');
-    return withToken((api) => api.restoreNodes(ids));
+    const r = await withToken((api) => api.restoreNodes(ids));
+    // Page sortie de la corbeille : la prochaine lecture est complète, pour la retrouver à coup sûr.
+    if (r.ok) {
+      trashed.remove(ids);
+      for (const entry of live.values()) entry.fullAt = 0;
+    }
+    return r;
   });
 }
 
@@ -189,6 +223,10 @@ export function registerIpc() {
   });
   ipcMain.handle(CHANNELS.cachedMindmaps, async (): Promise<Result<Cached<MindmapSummary[]>>> => ({ ok: true, data: cache.getList() }));
   ipcMain.handle(CHANNELS.listMindmaps, () => listMindmaps());
+  ipcMain.handle(CHANNELS.searchPages, async (_e, query: unknown, exclude: unknown): Promise<Result<PageHit[]>> => {
+    if (typeof query !== 'string' || query.length > 2000 || (exclude !== undefined && exclude !== null && !isId(exclude))) return fail('invalid_input', 'Recherche invalide.');
+    return withToken((api) => api.searchPages(query, (exclude as string | null | undefined) ?? undefined));
+  });
   ipcMain.handle(CHANNELS.cachedMindmap, async (_e, id: unknown): Promise<Result<MindmapData | null>> =>
     isId(id) ? { ok: true, data: cache.getMindmap(id) } : fail('invalid_input', 'Identifiant de mindmap invalide.'),
   );

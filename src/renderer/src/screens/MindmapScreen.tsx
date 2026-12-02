@@ -18,7 +18,7 @@ import {
   type ResizeParams,
   SelectionMode,
 } from '@xyflow/react';
-import type { AppError, MindmapNode, MindmapSummary, NodePosition } from '@shared/types';
+import type { AppError, MindmapNode, MindmapSummary, NodePosition, PageHit } from '@shared/types';
 import type { EdgeStylePatch, EdgeStyleSet, NodeStyle } from '@shared/styles';
 import { panelUrl } from '@shared/notion-ids';
 import { mergeEdges, mergeNodes, toFlow, type MindFlowEdge, type MindFlowNode } from '../canvas/flow';
@@ -27,6 +27,7 @@ import { EdgeEditorContext, FloatingEdge, type EdgeEditor } from '../canvas/Floa
 import { EdgeStyleToolbar, NodeStyleToolbar, type EdgeToolbarActions, type NodeToolbarActions } from '../canvas/StyleToolbar';
 import { useMindmapSync, type SyncState } from '../canvas/useMindmapSync';
 import { PeekPanel } from '../canvas/PeekPanel';
+import { ShortcutPicker } from '../canvas/ShortcutPicker';
 import {
   addLink,
   addNode,
@@ -250,6 +251,37 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     }
   };
 
+  // --- Raccourcis vers des pages existantes -------------------------------------------------
+
+  /** Fenêtre de recherche ouverte : où placer le raccourci, et le nœud dont il sera l'enfant. */
+  const [picker, setPicker] = useState<{ x: number; y: number; parentId: string | null } | null>(null);
+
+  const openPicker = (atPointer = false) => {
+    // Un nœud sélectionné (pas un texte) : le raccourci devient son enfant, placé comme avec Tab.
+    if (single && single.data.node.kind !== 'text') {
+      const d = current();
+      const parent = d?.nodes.find((n) => n.id === single.id);
+      const rf = flow.getNode(single.id);
+      if (d && parent && rf) return setPicker({ ...childPosition(d, parent, rf.position, rf.measured?.width ?? 150), parentId: single.id });
+    }
+    const r = canvasRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const screen = atPointer && pointer.current ? pointer.current : { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    const p = flow.screenToFlowPosition(screen);
+    setPicker({ x: p.x - NEW_NODE_OFFSET.x, y: p.y - NEW_NODE_OFFSET.y, parentId: null });
+  };
+
+  /** Page choisie : le raccourci est créé tout de suite (son nom = le titre de la page, modifiable ensuite). */
+  const pickShortcut = (hit: PageHit) => {
+    if (!picker) return;
+    setPicker(null);
+    const id = newTempId();
+    const name = hit.title.trim().slice(0, 2000) || 'Sans titre';
+    draftParents.current.set(id, picker.parentId);
+    apply(addNode({ ...draftNode(id, Math.round(picker.x), Math.round(picker.y), 'shortcut'), name, target: hit.url, icon: hit.icon }, picker.parentId));
+    createInNotion(id, name);
+  };
+
   const onCanvasDoubleClick = (e: ReactMouseEvent) => {
     if (!(e.target as Element).classList.contains('react-flow__pane')) return;
     const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
@@ -281,7 +313,9 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
               x: n.x ?? 0,
               y: n.y ?? 0,
               parent: parentOk ? { id: parentId } : null,
-              kind: n.kind === 'text' ? 'text' : 'page',
+              kind: n.kind,
+              target: n.kind === 'shortcut' ? n.target : null,
+              icon: n.kind === 'shortcut' ? n.icon : null,
             });
           } finally {
             // Juste avant `onSaved` (sans événement clavier entre les deux) : l'ID réel est connu quand on peut de nouveau annuler.
@@ -547,6 +581,10 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         e.preventDefault();
         return addFree(key === 't' ? 'text' : 'sticky', true);
       }
+      if (key === 'r') {
+        e.preventDefault();
+        return openPicker(true);
+      }
       if (!single) {
         if ((e.key === 'F2' || e.key === 'Enter') && selectedEdges.length === 1) {
           e.preventDefault();
@@ -570,7 +608,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     <div className="mindmap-screen">
       <div className="canvas-bar">
         <button onClick={onBack}>← Mindmaps</button>
-        <span className="canvas-title">
+        <span className="canvas-title" title={mindmap.title}>
           {mindmap.icon ?? '🧠'} {mindmap.title}
         </span>
         <span className="toolbar-sep" />
@@ -589,6 +627,13 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         </button>
         <button onClick={() => addFree('text')} disabled={!nodes} title="Texte libre sur le canva (T)">
           + Texte
+        </button>
+        <button
+          onClick={() => openPicker()}
+          disabled={!nodes}
+          title="Raccourci vers une page Notion existante (R) ; enfant du nœud sélectionné s'il y en a un"
+        >
+          + Raccourci
         </button>
         <button onClick={() => single && addChild(single.id)} disabled={!single || single.data.node.kind === 'text'} title="Ajouter un enfant au nœud sélectionné (Tab)">
           + Enfant
@@ -681,6 +726,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
                           <li>
                             Double-clic sur le fond : nouveau nœud · <kbd>N</kbd> : post-it · <kbd>T</kbd> : texte (sous la souris)
                           </li>
+                          <li><kbd>R</kbd> : raccourci vers une page Notion existante (ou un lien), enfant du nœud sélectionné s'il y en a un</li>
                           <li><kbd>Tab</kbd> : ajouter un enfant au nœud sélectionné (aussi pendant la saisie du nom)</li>
                           <li><kbd>F2</kbd> ou <kbd>Entrée</kbd> : renommer · <kbd>Échap</kbd> : annuler la saisie</li>
                           <li>Sélectionner un nœud ou une flèche : barre de style au-dessus (forme, couleur, texte…)</li>
@@ -701,6 +747,14 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
             </NodeEditorContext.Provider>
           ) : (
             <p className="muted empty">Chargement de la mindmap…</p>
+          )}
+          {picker && (
+            <ShortcutPicker
+              dataSourceId={dsId}
+              parentName={picker.parentId ? (current()?.nodes.find((n) => n.id === picker.parentId)?.name ?? null) : null}
+              onPick={pickShortcut}
+              onClose={() => setPicker(null)}
+            />
           )}
         </div>
         {peek && <PeekPanel url={peek.url} onClose={closePeek} />}

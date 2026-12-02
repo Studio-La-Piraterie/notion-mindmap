@@ -10,8 +10,8 @@ import {
   type DataSourceObjectResponse,
   type PageObjectResponse,
 } from '@notionhq/client';
-import type { AppError, MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodePosition, PageRef } from '@shared/types';
-import { pageAppUrl } from '@shared/notion-ids';
+import type { AppError, MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodePosition, PageHit, PageRef } from '@shared/types';
+import { pageAppUrl, parsePageId } from '@shared/notion-ids';
 import { rateLimitedFetch } from './rate-limit';
 import { isMindmapSchema, type SchemaProperty } from './schema';
 import { pageToNode, type RawPage } from './nodes';
@@ -27,6 +27,17 @@ export function pageTitle(page: PageObjectResponse): string {
 }
 
 const pageIcon = (page: PageObjectResponse) => (page.icon?.type === 'emoji' ? page.icon.emoji : null);
+
+export const pageHit = (page: PageObjectResponse): PageHit => ({ id: page.id, title: pageTitle(page), icon: pageIcon(page), url: pageAppUrl(page.id) });
+
+/** Résultat de recherche à proposer : ni à la corbeille, ni un nœud de la mindmap ouverte. */
+export function isPageHit(page: PageObjectResponse, excludeDataSourceId?: string): boolean {
+  if (page.in_trash) return false;
+  const parent = page.parent as { type: string; data_source_id?: string };
+  return !(excludeDataSourceId && parent.type === 'data_source_id' && parent.data_source_id === excludeDataSourceId);
+}
+
+const SEARCH_LIMIT = 20;
 
 export class NotionService {
   private readonly client: Client;
@@ -57,6 +68,31 @@ export class NotionService {
     const page = await this.client.pages.retrieve({ page_id: pageId });
     if (!isFullPage(page)) throw new Error('Réponse partielle pour la page ' + pageId);
     return { id: page.id, title: pageTitle(page), url: pageAppUrl(page.id) };
+  }
+
+  /** Recherche de pages pour un raccourci ; un lien (ou ID) de page Notion collé donne directement cette page. */
+  async searchPages(query: string, excludeDataSourceId?: string): Promise<PageHit[]> {
+    const q = query.trim();
+    const id = /^https?:\/\//i.test(q) || /^[0-9a-f-]{32,36}$/i.test(q) ? parsePageId(q) : null;
+    if (id) {
+      try {
+        const page = await this.client.pages.retrieve({ page_id: id });
+        return isFullPage(page) && isPageHit(page) ? [pageHit(page)] : [];
+      } catch (e) {
+        if (toAppError(e).code === 'not_found') return []; // page non partagée avec la connexion
+        throw e;
+      }
+    }
+    const res = await this.client.search({
+      ...(q ? { query: q } : {}),
+      filter: { property: 'object', value: 'page' },
+      sort: { timestamp: 'last_edited_time', direction: 'descending' },
+      page_size: 50,
+    });
+    return res.results
+      .filter((r): r is PageObjectResponse => isFullPage(r) && isPageHit(r, excludeDataSourceId))
+      .slice(0, SEARCH_LIMIT)
+      .map(pageHit);
   }
 
   /** Toutes les mindmaps visibles par la connexion : bases « Nœuds » reconnues + leur page conteneur. */
@@ -108,7 +144,8 @@ export class NotionService {
     if (kind === 'text') await this.styleSchema(input.dataSourceId); // option « Texte » du select Type
     const page = await this.client.pages.create({
       parent: { type: 'data_source_id', data_source_id: input.dataSourceId },
-      properties: newNodeProps(input.name, input.x, input.y, kind) as never,
+      properties: newNodeProps(input.name, input.x, input.y, kind, input.target ?? null) as never,
+      ...(input.icon ? { icon: { type: 'emoji', emoji: input.icon as never } } : {}),
     });
     if (!isFullPage(page)) throw new Error('Réponse partielle à la création du nœud');
     if (input.parent) await this.updateLinks(input.parent.id, [page.id], []);

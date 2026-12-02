@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MindmapNode } from '@shared/types';
-import { changesSince, mergeChanged } from './incremental';
+import { changesSince, mergeChanged, RecentlyTrashed } from './incremental';
 
 const n = (id: string, lastEditedTime: string, name = id): MindmapNode => ({
   id,
@@ -29,5 +29,23 @@ describe('relecture rapide', () => {
     const out = mergeChanged(prev, [n('d', 't2', 'nouveau'), n('b', 't2', 'B modifié')]);
     expect(out.map((x) => x.name)).toEqual(['a', 'B modifié', 'c', 'nouveau']);
     expect(out[0]).toBe(prev[0]);
+  });
+});
+
+describe('nœuds supprimés depuis l’app', () => {
+  const A = '42a6f18e-4aec-81fd-a03b-c476614b3af6';
+  it('ignorés pendant 2 minutes, même si Notion les renvoie encore', () => {
+    let t = 0;
+    const r = new RecentlyTrashed(120_000, () => t);
+    r.add([A.replace(/-/g, '')]);
+    expect(r.filter([n(A, 'x'), n('autre', 'x')]).map((x) => x.id)).toEqual(['autre']);
+    t = 121_000;
+    expect(r.filter([n(A, 'x')])).toHaveLength(1);
+  });
+  it('plus ignorés une fois restaurés', () => {
+    const r = new RecentlyTrashed();
+    r.add([A]);
+    r.remove([A]);
+    expect(r.filter([n(A, 'x')])).toHaveLength(1);
   });
 });

@@ -1,5 +1,6 @@
 // Propriétés Notion à écrire pour modifier un nœud (fonctions pures, testées).
 import { canonicalId, SHAPE_LABELS, type ColorName, type EdgeStyles, type NodeStylePatch } from '@shared/styles';
+import type { NodeKind } from '@shared/types';
 import { KIND_LABELS, PROP } from './schema';
 
 /** Limite de l'API : 100 éléments par propriété relation dans une même requête. */
@@ -23,10 +24,11 @@ export const linksProps = (ids: string[]) => ({
   [PROP.links]: { relation: ids.map((id) => ({ id })) },
 });
 
-export const newNodeProps = (name: string, x: number, y: number, kind: 'page' | 'text' = 'page') => ({
+export const newNodeProps = (name: string, x: number, y: number, kind: NodeKind = 'page', target: string | null = null) => ({
   ...titleProps(name),
   [PROP.type]: { select: { name: KIND_LABELS[kind] } },
   ...positionProps(x, y),
+  ...(kind === 'shortcut' && target ? { [PROP.target]: { url: target } } : {}),
 });
 
 /**

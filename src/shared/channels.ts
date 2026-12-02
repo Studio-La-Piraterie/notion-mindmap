@@ -5,6 +5,7 @@ export const CHANNELS = {
   clearToken: 'settings:clear-token',
   cachedMindmaps: 'mindmaps:cached',
   listMindmaps: 'mindmaps:list',
+  searchPages: 'pages:search',
   cachedMindmap: 'mindmap:cached',
   fetchMindmap: 'mindmap:fetch',
   openExternal: 'shell:open-external',

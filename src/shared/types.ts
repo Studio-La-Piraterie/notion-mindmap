@@ -88,9 +88,16 @@ export type NewNodeInput = {
   x: number;
   y: number;
   parent?: { id: string } | null;
-  /** Texte libre plutôt que nœud classique. */
-  kind?: 'page' | 'text';
+  /** Texte libre ou raccourci plutôt que nœud classique. */
+  kind?: NodeKind;
+  /** Raccourci : lien de la page visée. */
+  target?: string | null;
+  /** Emoji du nœud (raccourci : celui de la page visée). */
+  icon?: string | null;
 };
+
+/** Page trouvée par la recherche (création d'un raccourci). */
+export type PageHit = { id: string; title: string; icon: string | null; url: string };
 
 export type NodePosition = { id: string; x: number; y: number };
 
@@ -109,6 +116,8 @@ export interface MindmapApi {
   /** Liste depuis le cache local (instantané), null si jamais chargée. */
   cachedMindmaps(): Promise<Result<Cached<MindmapSummary[]>>>;
   listMindmaps(): Promise<Result<MindmapSummary[]>>;
+  /** Pages visibles par la connexion dont le titre contient `query` (vide : les plus récentes) ; un lien Notion collé donne sa page. */
+  searchPages(query: string, excludeDataSourceId?: string): Promise<Result<PageHit[]>>;
   /** Contenu d'une mindmap depuis le cache local, null si jamais chargée. */
   cachedMindmap(dataSourceId: string): Promise<Result<MindmapData | null>>;
   /** Relit la mindmap depuis Notion (seules les pages modifiées, sauf `full`) et met le cache à jour. */
