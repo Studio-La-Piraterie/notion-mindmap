@@ -9,6 +9,8 @@ export type MindNodeData = {
   editing?: boolean;
   /** Pas encore créé dans Notion (provisoire). */
   pending?: boolean;
+  /** Page affichée dans le panneau Notion. */
+  open?: boolean;
 };
 export type MindFlowNode = Node<MindNodeData, 'mind'>;
 
@@ -17,7 +19,7 @@ export const UNPLACED_STEP_Y = 90;
 
 export type FlowGraph = { nodes: MindFlowNode[]; edges: Edge[]; unplaced: number };
 
-export function toFlow(source: MindmapNode[], editingId: string | null = null): FlowGraph {
+export function toFlow(source: MindmapNode[], editingId: string | null = null, openId: string | null = null): FlowGraph {
   const placed = source.filter((n) => n.x !== null && n.y !== null);
   const maxX = placed.length ? Math.max(...placed.map((n) => n.x!)) : -UNPLACED_GAP_X;
   const minY = placed.length ? Math.min(...placed.map((n) => n.y!)) : 0;
@@ -29,7 +31,7 @@ export function toFlow(source: MindmapNode[], editingId: string | null = null): 
     const position = hasPos ? { x: n.x!, y: n.y! } : { x: maxX + UNPLACED_GAP_X, y: minY + UNPLACED_STEP_Y * i++ };
     const pending = isTemp(n.id);
     const editing = n.id === editingId;
-    const node: MindFlowNode = { id: n.id, type: 'mind', position, data: { node: n, editing, pending: pending && !editing } };
+    const node: MindFlowNode = { id: n.id, type: 'mind', position, data: { node: n, editing, pending: pending && !editing, open: n.id === openId } };
     // Un nœud provisoire n'a pas encore d'ID Notion : ni déplacement, ni flèche, ni suppression tant qu'il n'est pas créé.
     if (pending) Object.assign(node, { draggable: false, connectable: false, deletable: false, selectable: editing });
     // Taille de départ : sans elle, React Flow masque le nœud jusqu'à sa mesure et le champ de saisie ne peut pas prendre le focus.

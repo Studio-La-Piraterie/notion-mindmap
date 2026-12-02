@@ -80,6 +80,11 @@ export type NewNodeInput = {
 
 export type NodePosition = { id: string; x: number; y: number };
 
+/** Emplacement du panneau Notion dans la fenêtre (pixels CSS de l'interface). */
+export type PeekBounds = { x: number; y: number; width: number; height: number };
+
+export type PeekState = { visible: boolean; url: string; title: string; loading: boolean; canGoBack: boolean };
+
 export type Cached<T> = { data: T; fetchedAt: string } | null;
 
 /** API exposée à l'interface par le preload (window.api). */
@@ -103,4 +108,16 @@ export interface MindmapApi {
   setLinks(pageId: string, links: string[]): Promise<Result<void>>;
   /** Met les pages à la corbeille Notion. */
   trashNodes(pageIds: string[]): Promise<Result<void>>;
+
+  // Panneau Notion (side peek).
+  /** Ouvre une page Notion dans le panneau ; false si le lien n'est pas une page Notion. */
+  peekOpen(url: string, bounds: PeekBounds): Promise<boolean>;
+  peekBounds(bounds: PeekBounds): Promise<void>;
+  peekClose(): Promise<void>;
+  peekBack(): Promise<void>;
+  peekReload(): Promise<void>;
+  /** Ouvre la page affichée dans l'app Notion de bureau. */
+  peekOpenInNotion(): Promise<void>;
+  /** Abonnement à l'état du panneau ; renvoie la fonction de désabonnement. */
+  onPeekState(listener: (state: PeekState) => void): () => void;
 }

@@ -3,6 +3,7 @@ import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import { registerIpc } from './ipc';
 import { openLink } from './open-link';
+import { NotionPeek, registerPeekIpc } from './peek';
 
 // Même dossier de données en dev et une fois installée (réglages, token chiffré) : %APPDATA%/notion-mindmap
 // En dev seulement, MINDMAP_USER_DATA permet de lancer une seconde instance de test à côté de l'app installée.
@@ -10,6 +11,7 @@ const devUserData = !app.isPackaged ? process.env.MINDMAP_USER_DATA : undefined;
 app.setPath('userData', devUserData || path.join(app.getPath('appData'), 'notion-mindmap'));
 
 let mainWindow: BrowserWindow | null = null;
+let peek: NotionPeek | null = null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -28,7 +30,11 @@ function createWindow() {
     },
   });
   mainWindow.once('ready-to-show', () => mainWindow?.show());
-  mainWindow.on('closed', () => (mainWindow = null));
+  peek = new NotionPeek(mainWindow);
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    peek = null;
+  });
 
   // L'interface ne navigue jamais ailleurs ; les liens partent dans Notion ou le navigateur.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -60,7 +66,9 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', focusMainWindow);
   app.whenReady().then(() => {
     registerIpc();
+    registerPeekIpc(() => peek);
     createWindow();
   });
+  app.on('before-quit', () => peek?.flush());
   app.on('window-all-closed', () => app.quit());
 }

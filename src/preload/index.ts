@@ -1,6 +1,6 @@
 // Pont sécurisé : expose à l'interface uniquement les fonctions de MindmapApi.
 import { contextBridge, ipcRenderer } from 'electron';
-import type { MindmapApi } from '@shared/types';
+import type { MindmapApi, PeekState } from '@shared/types';
 import { CHANNELS } from '@shared/channels';
 
 const api: MindmapApi = {
@@ -17,6 +17,17 @@ const api: MindmapApi = {
   moveNodes: (positions) => ipcRenderer.invoke(CHANNELS.moveNodes, positions),
   setLinks: (id, links) => ipcRenderer.invoke(CHANNELS.setLinks, id, links),
   trashNodes: (ids) => ipcRenderer.invoke(CHANNELS.trashNodes, ids),
+  peekOpen: (url, bounds) => ipcRenderer.invoke(CHANNELS.peekOpen, url, bounds),
+  peekBounds: (bounds) => ipcRenderer.invoke(CHANNELS.peekBounds, bounds),
+  peekClose: () => ipcRenderer.invoke(CHANNELS.peekClose),
+  peekBack: () => ipcRenderer.invoke(CHANNELS.peekBack),
+  peekReload: () => ipcRenderer.invoke(CHANNELS.peekReload),
+  peekOpenInNotion: () => ipcRenderer.invoke(CHANNELS.peekOpenInNotion),
+  onPeekState: (listener) => {
+    const handler = (_e: unknown, state: PeekState) => listener(state);
+    ipcRenderer.on(CHANNELS.peekState, handler);
+    return () => ipcRenderer.removeListener(CHANNELS.peekState, handler);
+  },
 };
 
 contextBridge.exposeInMainWorld('api', api);

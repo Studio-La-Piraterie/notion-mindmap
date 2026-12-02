@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { notionDesktopUrl, pageAppUrl, parsePageId, toDashedId } from './notion-ids';
+import { notionDesktopUrl, pageAppUrl, panelUrl, parsePageId, toDashedId } from './notion-ids';
 
 const ID = '42a6f18e4aec80e89cecf390f9ad84f1';
 
@@ -42,5 +42,14 @@ describe('notionDesktopUrl', () => {
     expect(notionDesktopUrl(`http://www.notion.so/${ID}`)).toBeNull();
     expect(notionDesktopUrl('https://www.notion.so/')).toBeNull();
     expect(notionDesktopUrl('pas un lien')).toBeNull();
+  });
+});
+
+describe('panelUrl', () => {
+  it('ramène les liens de pages Notion à app.notion.com/p/<id>', () => {
+    expect(panelUrl(`https://www.notion.so/Titre-${ID}`)).toBe(`https://app.notion.com/p/${ID}`);
+    expect(panelUrl(`https://app.notion.com/p/espace/Titre-${ID}?pvs=4`)).toBe(`https://app.notion.com/p/${ID}`);
+    expect(panelUrl(`https://example.com/${ID}`)).toBeNull();
+    expect(panelUrl('https://app.notion.com/')).toBeNull();
   });
 });

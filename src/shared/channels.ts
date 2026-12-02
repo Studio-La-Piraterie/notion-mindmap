@@ -13,4 +13,12 @@ export const CHANNELS = {
   moveNodes: 'node:move',
   setLinks: 'node:set-links',
   trashNodes: 'node:trash',
+  peekOpen: 'peek:open',
+  peekBounds: 'peek:bounds',
+  peekClose: 'peek:close',
+  peekBack: 'peek:back',
+  peekReload: 'peek:reload',
+  peekOpenInNotion: 'peek:open-in-notion',
+  /** Événement main → interface. */
+  peekState: 'peek:state',
 } as const;

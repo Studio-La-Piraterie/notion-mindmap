@@ -18,11 +18,13 @@ import {
   type NodeTypes,
   type OnBeforeDelete,
 } from '@xyflow/react';
-import type { AppError, MindmapSummary, NodePosition } from '@shared/types';
+import type { AppError, MindmapNode, MindmapSummary, NodePosition } from '@shared/types';
+import { panelUrl } from '@shared/notion-ids';
 import { mergeEdges, mergeNodes, toFlow, type MindFlowNode } from '../canvas/flow';
 import { MindNode, NodeEditorContext, type NodeEditor } from '../canvas/MindNode';
 import { FloatingEdge } from '../canvas/FloatingEdge';
 import { useMindmapSync, type SyncState } from '../canvas/useMindmapSync';
+import { PeekPanel } from '../canvas/PeekPanel';
 import {
   addLink,
   addNode,
@@ -45,6 +47,8 @@ const timeFmt = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' });
 /** Décalage pour qu'un nouveau nœud soit centré sur le point cliqué (taille approximative). */
 const NEW_NODE_OFFSET = { x: 60, y: 18 };
 const FIT_OPTIONS = { padding: 0.2, maxZoom: 1.2 };
+/** Relecture plus fréquente pendant qu'une page est ouverte dans le panneau (titre modifié dans Notion). */
+const PEEK_REFRESH_MS = 15_000;
 
 type Props = { mindmap: MindmapSummary; onBack: () => void; onAuthError: (e: AppError) => void };
 
@@ -61,7 +65,9 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
   const flow = useReactFlow<MindFlowNode, Edge>();
   const canvasRef = useRef<HTMLDivElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const graph = useMemo(() => (data ? toFlow(data.nodes, editingId) : null), [data, editingId]);
+  /** Page affichée dans le panneau Notion (et le nœud correspondant). */
+  const [peek, setPeek] = useState<{ url: string; nodeId: string } | null>(null);
+  const graph = useMemo(() => (data ? toFlow(data.nodes, editingId, peek?.nodeId ?? null) : null), [data, editingId, peek?.nodeId]);
 
   /** Nœuds provisoires → parent choisi à la création ; provisoire → ID Notion une fois créé. */
   const draftParents = useRef(new Map<string, string | null>());
@@ -260,14 +266,34 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     void flow.deleteElements({ nodes: ns, edges: es });
   };
 
-  // --- Ouvrir --------------------------------------------------------------------------
+  // --- Ouvrir dans le panneau ------------------------------------------------------------
 
-  // Double-clic : ouvre la page (ou la cible d'un raccourci) dans l'app Notion, en attendant le panneau latéral (étape 4).
-  const onNodeDoubleClick = (_: unknown, n: MindFlowNode) => {
-    const node = n.data.node;
-    if (n.data.editing || isTemp(node.id)) return;
-    window.api.openExternal(node.kind === 'shortcut' && node.target ? node.target : node.url);
+  /** Double-clic (ou clic quand le panneau est ouvert) : la page du nœud, ou la cible d'un raccourci. */
+  const openNode = (node: MindmapNode) => {
+    if (isTemp(node.id)) return;
+    const link = node.kind === 'shortcut' && node.target ? node.target : node.url;
+    const url = panelUrl(link);
+    if (url) setPeek({ url, nodeId: node.id });
+    else window.api.openExternal(link); // raccourci vers un lien qui n'est pas une page Notion
   };
+  const onNodeDoubleClick = (_: unknown, n: MindFlowNode) => {
+    if (!n.data.editing) openNode(n.data.node);
+  };
+  const onNodeClick = (_: unknown, n: MindFlowNode) => {
+    if (peek && !n.data.editing && n.id !== peek.nodeId) openNode(n.data.node);
+  };
+  const closePeek = useCallback(() => setPeek(null), []);
+
+  // Panneau ouvert : relecture régulière ; changement de page ou fermeture : relecture immédiate (titre modifié dans Notion).
+  const peekNode = peek?.nodeId;
+  useEffect(() => {
+    if (!peekNode) return;
+    const timer = setInterval(() => void refresh(), PEEK_REFRESH_MS);
+    return () => {
+      clearInterval(timer);
+      void refresh();
+    };
+  }, [peekNode, refresh]);
 
   // --- Clavier : F2 / Entrée = renommer, Tab = ajouter un enfant ------------------------------
 
@@ -277,6 +303,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (e.key === 'Escape' && peek && !editingId) return closePeek();
       if (!single || editingId) return;
       if (e.key === 'F2' || e.key === 'Enter') {
         e.preventDefault();
@@ -325,6 +352,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         </button>
       </div>
       {sync.status === 'error' && <div className="alert error canvas-alert">{sync.error.message}</div>}
+      <div className="mindmap-body">
       <div className="canvas" ref={canvasRef} onDoubleClick={onCanvasDoubleClick}>
         {nodes ? (
           <NodeEditorContext.Provider value={editor}>
@@ -337,6 +365,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
               edgeTypes={edgeTypes}
               defaultEdgeOptions={defaultEdgeOptions}
               onNodeDoubleClick={onNodeDoubleClick}
+              onNodeClick={onNodeClick}
               onNodeDragStart={onNodeDragStart}
               onNodeDragStop={onNodeDragStop}
               onConnect={onConnect}
@@ -365,7 +394,8 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
                       <li>Tirer depuis le point bleu d'un nœud vers un autre : flèche</li>
                       <li><kbd>Suppr</kbd> : supprimer la sélection (nœuds → corbeille Notion, ou flèches)</li>
                       <li><kbd>Maj</kbd> + glisser sur le fond : sélectionner plusieurs nœuds</li>
-                      <li>Double-clic sur un nœud : ouvrir la page dans Notion</li>
+                      <li>Double-clic sur un nœud : ouvrir sa page dans le panneau ; panneau ouvert, un clic suffit</li>
+                      <li><kbd>Échap</kbd> : fermer le panneau</li>
                     </ul>
                   </details>
                 )}
@@ -375,6 +405,8 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         ) : (
           <p className="muted empty">Chargement de la mindmap…</p>
         )}
+      </div>
+      {peek && <PeekPanel url={peek.url} onClose={closePeek} />}
       </div>
     </div>
   );

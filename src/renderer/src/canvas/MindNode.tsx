@@ -30,7 +30,7 @@ export function MindNode({ data, selected }: NodeProps<MindFlowNode>) {
   const n = data.node;
   const c = n.color ? COLORS[n.color] : undefined;
   const shortcut = n.kind === 'shortcut';
-  const classes = ['mind-node', shortcut && 'shortcut', selected && 'selected', data.pending && 'pending', connecting && 'connecting'];
+  const classes = ['mind-node', shortcut && 'shortcut', selected && 'selected', data.pending && 'pending', data.open && 'open', connecting && 'connecting'];
   return (
     <div
       className={classes.filter(Boolean).join(' ')}

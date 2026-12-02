@@ -55,3 +55,13 @@ export function notionDesktopUrl(url: string): string | null {
   const id = parsePageId(url);
   return id ? `notion://www.notion.so/${id}` : null;
 }
+
+/**
+ * URL à charger dans le panneau pour un lien de page Notion (forme canonique app.notion.com/p/<id>),
+ * ou null si le lien ne désigne pas une page Notion.
+ */
+export function panelUrl(url: string): string | null {
+  return notionDesktopUrl(url) ? pageAppUrl(parsePageId(url)!) : null;
+}
+
+export const isNotionPageUrl = (url: string) => panelUrl(url) !== null;
