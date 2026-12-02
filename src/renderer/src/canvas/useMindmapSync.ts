@@ -69,7 +69,7 @@ export function useMindmapSync(dataSourceId: string, onAuthError: (e: AppError) 
    * En cas d'échec, l'erreur s'affiche et la mindmap est relue depuis Notion (l'écran revient à la vérité).
    */
   const save = useCallback(
-    <T,>(task: () => Promise<Result<T>> | null, onSaved?: (value: T) => void) => {
+    <T,>(task: () => Promise<Result<T> | null> | null, onSaved?: (value: T) => void) => {
       pending.current++;
       setSync({ status: 'saving' });
       queue.current = queue.current.then(async () => {

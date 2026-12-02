@@ -64,13 +64,14 @@ Base « Nœuds » (API `2025-09-03` : une base contient une *data source* ; on m
 3. **Édition** — créer (= créer la page), renommer, déplacer, relier, supprimer. *(fait : double-clic sur le fond / « + Nœud » / Tab = enfant, F2 = renommer, glisser = position écrite à la fin du déplacement, point bleu → flèche, Suppr = corbeille Notion après confirmation ou retrait de flèche ; modifications appliquées tout de suite à l'écran puis écrites dans Notion une à une, dans l'ordre ; en cas d'échec, message et relecture depuis Notion)*
 4. **Side peek** — ouvrir un nœud l'affiche dans le panneau de l'app Mindmap (plus dans Notion) ; rafraîchissement du nœud à la fermeture ; bouton « Ouvrir dans Notion » (app de bureau). *(fait : double-clic → panneau à droite, largeur réglable et mémorisée ; panneau ouvert, un clic sur un autre nœud change de page ; raccourci → page cible ; Échap ou ✕ ferme ; relecture de la mindmap à chaque changement de page, à la fermeture et toutes les 15 s panneau ouvert ; la session Notion du panneau est propre à l'app : se connecter une fois dans le panneau)*
 5. **Personnalisation façon Miro** *(fait : barre flottante au-dessus de la sélection — forme, couleur, taille du texte, taille automatique, renommer, ouvrir, supprimer ; poignées pour redimensionner ; barre sur la flèche sélectionnée — couleur, trait plein / tirets / pointillés, sens, pointe pleine ou vide, texte ; double-clic sur une flèche = son texte ; post-it (N) et texte libre (T) ; un enfant créé avec Tab reprend la forme et la couleur de son parent ; tout est enregistré dans la base Notion)*
+5 bis. **Navigation et annuler** *(fait : clic droit ou clic molette + glisser = déplacer la vue, y compris depuis un nœud ; clic gauche + glisser sur le fond = sélection (nœuds touchés) ; Ctrl+Z / Ctrl+Y (ou Ctrl+Maj+Z) et boutons ↶ ↷ : annulent création, renommage, déplacement, taille, style, flèches et suppression — une suppression annulée sort la page de la corbeille Notion ; l'historique (100 actions) est propre à la session et à la mindmap ouverte ; les annulations sont des différences, elles ne défont pas les changements faits ailleurs entre-temps)*
 6. **Multi-utilisateur** — token partagé (chacun le colle dans l'app), synchro rapide (relecture des seules pages modifiées, ~5–10 s), écritures sans écraser les changements des autres (relire avant d'écrire les liens et styles de flèches), mise à jour automatique de l'app.
 7. **Raccourcis** — recherche, nœud raccourci au style distinct, ouverture de la cible.
 8. **Nouvelle mindmap** — création depuis l'app (page + lien localhost + base + relation), ouverture via le lien localhost ; option de lancement au démarrage de Windows.
 9. **Finitions** — erreurs, hors ligne, raccourcis clavier, installateur (electron-builder).
 
 ## 4. Hors V1
-- Mise en page automatique, annuler / rétablir (Ctrl+Z).
+- Mise en page automatique.
 - Aperçu du contenu / image dans les nœuds.
 - Temps réel via webhooks (nécessite un serveur).
 - Version Mac.

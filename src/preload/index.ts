@@ -17,6 +17,7 @@ const api: MindmapApi = {
   moveNodes: (positions) => ipcRenderer.invoke(CHANNELS.moveNodes, positions),
   setLinks: (id, links) => ipcRenderer.invoke(CHANNELS.setLinks, id, links),
   trashNodes: (ids) => ipcRenderer.invoke(CHANNELS.trashNodes, ids),
+  restoreNodes: (ids) => ipcRenderer.invoke(CHANNELS.restoreNodes, ids),
   styleNodes: (dataSourceId, patches) => ipcRenderer.invoke(CHANNELS.styleNodes, dataSourceId, patches),
   setEdgeStyles: (dataSourceId, id, styles) => ipcRenderer.invoke(CHANNELS.setEdgeStyles, dataSourceId, id, styles),
   peekOpen: (url, bounds) => ipcRenderer.invoke(CHANNELS.peekOpen, url, bounds),

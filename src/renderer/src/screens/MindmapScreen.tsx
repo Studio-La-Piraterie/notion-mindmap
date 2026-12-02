@@ -16,6 +16,7 @@ import {
   type NodeTypes,
   type OnBeforeDelete,
   type ResizeParams,
+  SelectionMode,
 } from '@xyflow/react';
 import type { AppError, MindmapNode, MindmapSummary, NodePosition } from '@shared/types';
 import type { EdgeStylePatch, NodeStyle } from '@shared/styles';
@@ -45,10 +46,14 @@ import {
   styleEdges,
   styleNodes,
 } from '../canvas/editing';
+import { deleteStep, edgeStylesBefore, History, mapOpIds, opNodeIds, opPatch, styleBefore, type Op, type Step } from '../canvas/history';
 
 const nodeTypes: NodeTypes = { mind: MindNode };
 const edgeTypes: EdgeTypes = { floating: FloatingEdge };
 const timeFmt = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' });
+/** Clic molette (1) ou clic droit (2) + glisser : déplacer la caméra. Clic gauche + glisser sur le fond : sélection. */
+const PAN_BUTTONS = [1, 2];
+const isMac = navigator.platform.toLowerCase().includes('mac');
 /** Décalage pour qu'un nouveau nœud soit centré sur le point cliqué (taille approximative). */
 const NEW_NODE_OFFSET = { x: 60, y: 18 };
 const FIT_OPTIONS = { padding: 0.2, maxZoom: 1.2 };
@@ -129,6 +134,76 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
 
   const resolve = (id: string) => realIds.current.get(id) ?? id;
 
+  // --- Annuler / rétablir ----------------------------------------------------------------
+
+  const history = useRef(new History());
+  /** Re-rendu des boutons Annuler / Rétablir. */
+  const [, setHistoryVersion] = useState(0);
+  /** Derniers états des nœuds supprimés (réaffichés tout de suite si on annule). */
+  const graveyard = useRef(new Map<string, MindmapNode>());
+  /** Nœuds en cours de création dans Notion : on attend leur ID avant d'annuler quoi que ce soit. */
+  const creating = useRef(new Set<string>());
+  const record = (step: Step) => {
+    history.current.record(step);
+    setHistoryVersion((v) => v + 1);
+  };
+  const bury = (ids: string[]) => {
+    const set = new Set(ids);
+    for (const n of current()?.nodes ?? []) if (set.has(n.id)) graveyard.current.set(n.id, n);
+  };
+
+  const writeOp = (op: Op) => {
+    const d = current();
+    const alive = new Set(d?.nodes.map((n) => n.id));
+    switch (op.t) {
+      case 'rename':
+        return alive.has(op.id) ? window.api.renameNode(op.id, op.name) : null;
+      case 'move': {
+        const ps = op.positions.filter((p) => alive.has(p.id));
+        return ps.length ? window.api.moveNodes(ps) : null;
+      }
+      case 'style': {
+        const ps = op.patches.filter((p) => alive.has(p.id));
+        return ps.length ? window.api.styleNodes(dsId, ps) : null;
+      }
+      case 'links':
+        return alive.has(op.id) ? window.api.setLinks(op.id, savedLinks(d, op.id)) : null;
+      case 'edgeStyles':
+        return alive.has(op.id) ? window.api.setEdgeStyles(dsId, op.id, savedEdgeStyles(d, op.id)) : null;
+      case 'trash':
+        return window.api.trashNodes(op.ids);
+      case 'restore':
+        return window.api.restoreNodes(op.ids);
+    }
+  };
+
+  const runOps = (ops: Op[]) => {
+    for (const raw of ops) {
+      const op = mapOpIds(raw, resolve);
+      if (opNodeIds(op).some(isTemp)) continue; // nœud jamais créé dans Notion
+      if (op.t === 'trash') bury(op.ids);
+      apply(opPatch(op, graveyard.current));
+      save(() => writeOp(op));
+    }
+  };
+
+  /** Annuler juste après une création : on attend que Notion ait donné l'ID du nœud (une fraction de seconde). */
+  const whenCreated = (f: () => void) => {
+    if (creating.current.size) setTimeout(() => whenCreated(f), 100);
+    else f();
+  };
+  const travel = (pick: () => Op[] | null) => {
+    if (editingId || editingEdgeId || moving) return;
+    whenCreated(() => {
+      const ops = pick();
+      if (!ops) return;
+      runOps(ops);
+      setHistoryVersion((v) => v + 1);
+    });
+  };
+  const undo = () => travel(() => history.current.undo());
+  const redo = () => travel(() => history.current.redo());
+
   // --- Créer ---------------------------------------------------------------------------
 
   const startDraft = useCallback(
@@ -178,22 +253,33 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     (tempId: string, name: string) => {
       const parentTemp = draftParents.current.get(tempId) ?? null;
       draftParents.current.delete(tempId);
+      creating.current.add(tempId);
+      // Annuler une création = mettre le nœud à la corbeille ; rétablir = l'en sortir (et le rattacher à son parent).
+      record({
+        undo: [{ t: 'trash', ids: [tempId] }],
+        redo: [{ t: 'restore', ids: [tempId] }, ...(parentTemp ? [{ t: 'links' as const, id: parentTemp, add: [tempId], remove: [] }] : [])],
+      });
       save(
-        () => {
-          const d = current();
-          const n = d?.nodes.find((x) => x.id === tempId);
-          if (!d || !n) return null; // supprimé entre-temps
-          // Le parent était peut-être lui-même provisoire : il a été créé juste avant (file d'attente ordonnée).
-          const parentId = parentTemp ? resolve(parentTemp) : null;
-          const parentOk = parentId && !isTemp(parentId) && d.nodes.some((x) => x.id === parentId);
-          return window.api.createNode({
-            dataSourceId: dsId,
-            name,
-            x: n.x ?? 0,
-            y: n.y ?? 0,
-            parent: parentOk ? { id: parentId, links: savedLinks(d, parentId) } : null,
-            kind: n.kind === 'text' ? 'text' : 'page',
-          });
+        async () => {
+          try {
+            const d = current();
+            const n = d?.nodes.find((x) => x.id === tempId);
+            if (!d || !n) return null; // supprimé entre-temps
+            // Le parent était peut-être lui-même provisoire : il a été créé juste avant (file d'attente ordonnée).
+            const parentId = parentTemp ? resolve(parentTemp) : null;
+            const parentOk = parentId && !isTemp(parentId) && d.nodes.some((x) => x.id === parentId);
+            return await window.api.createNode({
+              dataSourceId: dsId,
+              name,
+              x: n.x ?? 0,
+              y: n.y ?? 0,
+              parent: parentOk ? { id: parentId, links: savedLinks(d, parentId) } : null,
+              kind: n.kind === 'text' ? 'text' : 'page',
+            });
+          } finally {
+            // Juste avant `onSaved` (sans événement clavier entre les deux) : l'ID réel est connu quand on peut de nouveau annuler.
+            creating.current.delete(tempId);
+          }
         },
         (real) => {
           const draft = current()?.nodes.find((x) => x.id === tempId);
@@ -223,6 +309,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
           apply(renameNode(id, name));
           createInNotion(id, name);
         } else if (name && name !== node.name) {
+          record({ undo: [{ t: 'rename', id, name: node.name }], redo: [{ t: 'rename', id, name }] });
           apply(renameNode(id, name));
           save(() => window.api.renameNode(id, name));
         }
@@ -242,6 +329,8 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         setMoving(false);
         if (isTemp(id)) return;
         const b = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
+        const d = current();
+        if (d) record({ undo: [{ t: 'style', patches: styleBefore(d, [id], b) }], redo: [{ t: 'style', patches: [{ id, ...b }] }] });
         apply(resizeNode(id, b));
         save(() => window.api.styleNodes(dsId, [{ id, ...b }]));
       },
@@ -270,6 +359,10 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
       .map((n) => ({ id: n.id, x: Math.round(n.position.x), y: Math.round(n.position.y) }))
       .filter((p) => before.get(p.id)?.x !== p.x || before.get(p.id)?.y !== p.y);
     if (!positions.length) return;
+    record({
+      undo: [{ t: 'move', positions: positions.map((p) => ({ id: p.id, x: before.get(p.id)?.x ?? 0, y: before.get(p.id)?.y ?? 0 })) }],
+      redo: [{ t: 'move', positions }],
+    });
     apply(moveNodes(positions));
     save(() => window.api.moveNodes(positions));
   };
@@ -289,6 +382,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     const { source, target } = c;
     if (!source || !target || source === target || isTemp(source) || isTemp(target)) return;
     if (current()?.nodes.find((n) => n.id === source)?.links.includes(target)) return;
+    record({ undo: [{ t: 'links', id: source, add: [], remove: [target] }], redo: [{ t: 'links', id: source, add: [target], remove: [] }] });
     apply(addLink(source, target));
     writeLinks(source);
   };
@@ -306,6 +400,9 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
 
   const onDelete = ({ nodes: ns, edges: es }: { nodes: MindFlowNode[]; edges: MindFlowEdge[] }) => {
     const ids = ns.map((n) => n.id).filter((id) => !isTemp(id));
+    const d = current();
+    if (d) record(deleteStep(d, ids, es.filter((e) => !isTemp(e.source) && !isTemp(e.target))));
+    bury(ids);
     const gone = new Set(ids);
     // Les flèches d'un nœud supprimé restent dans Notion (elles reviennent s'il est restauré) : on ne retire que les flèches choisies.
     const bySource = new Map<string, string[]>();
@@ -373,7 +470,9 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
   const nodeActions: NodeToolbarActions = {
     style(patch) {
       const ids = selected.map((n) => n.id);
-      if (!ids.length) return;
+      const d = current();
+      if (!ids.length || !d) return;
+      record({ undo: [{ t: 'style', patches: styleBefore(d, ids, patch) }], redo: [{ t: 'style', patches: ids.map((id) => ({ id, ...patch })) }] });
       apply(styleNodes(ids, patch));
       save(() => {
         const alive = new Set(current()?.nodes.map((n) => n.id));
@@ -387,8 +486,11 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
   };
 
   const styleEdgeList = (pairs: { source: string; target: string }[], patch: EdgeStylePatch) => {
-    if (!pairs.length) return;
+    const d = current();
+    if (!pairs.length || !d) return;
+    const before = edgeStylesBefore(d, pairs);
     apply(styleEdges(pairs, patch));
+    record({ undo: before, redo: edgeStylesBefore(current() ?? d, pairs) });
     for (const source of new Set(pairs.map((p) => p.source))) writeEdgeStyles(source);
   };
   const startLabel = (id: string) => {
@@ -412,12 +514,33 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     cancelLabel: () => setEditingEdgeId(null),
   };
 
+  /** Déplace la vue en suivant la souris jusqu'au relâchement du clic droit. */
+  const panFrom = (x0: number, y0: number) => {
+    const v0 = flow.getViewport();
+    const move = (e: MouseEvent) => void flow.setViewport({ ...v0, x: v0.x + e.clientX - x0, y: v0.y + e.clientY - y0 });
+    const stop = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', stop);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', stop);
+  };
+
   // --- Clavier : F2 / Entrée = renommer, Tab = enfant, T = texte, N = post-it ---------------
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (e.key === 'Escape' && peek && !editingId) return closePeek();
+      if ((isMac ? e.metaKey : e.ctrlKey) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'z' || key === 'y') {
+          e.preventDefault();
+          if (key === 'y' || e.shiftKey) redo();
+          else undo();
+        }
+        return;
+      }
       if (editingId || editingEdgeId || !nodes || e.ctrlKey || e.metaKey || e.altKey) return;
       const key = e.key.toLowerCase();
       if (key === 't' || key === 'n') {
@@ -450,6 +573,13 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         <span className="canvas-title">
           {mindmap.icon ?? '🧠'} {mindmap.title}
         </span>
+        <span className="toolbar-sep" />
+        <button className="history-btn" onClick={undo} disabled={!history.current.canUndo} title="Annuler (Ctrl+Z)" aria-label="Annuler">
+          ↶
+        </button>
+        <button className="history-btn" onClick={redo} disabled={!history.current.canRedo} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">
+          ↷
+        </button>
         <span className="toolbar-sep" />
         <button onClick={() => addFree('node')} disabled={!nodes} title="Nouveau nœud (ou double-clic sur le fond)">
           + Nœud
@@ -489,6 +619,16 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
           className="canvas"
           ref={canvasRef}
           onDoubleClick={onCanvasDoubleClick}
+          // Clic molette : déplacer la vue, pas le défilement automatique du navigateur.
+          onMouseDownCapture={(e) => {
+            if (e.button === 1) e.preventDefault();
+            // Clic droit sur un nœud ou une flèche : React Flow ne déplace pas la vue (zone « nopan »), on le fait ici.
+            else if (e.button === 2 && (e.target as Element).closest('.nopan')) panFrom(e.clientX, e.clientY);
+          }}
+          // Le clic droit sert à déplacer la vue : pas de menu contextuel sur le canva.
+          onContextMenu={(e) => {
+            if (!(e.target as Element).closest('input, textarea')) e.preventDefault();
+          }}
           onPointerMove={(e) => {
             pointer.current = { x: e.clientX, y: e.clientY };
           }}
@@ -516,6 +656,9 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
                   onDelete={onDelete}
                   deleteKeyCode={['Delete', 'Backspace']}
                   zoomOnDoubleClick={false}
+                  panOnDrag={PAN_BUTTONS}
+                  selectionOnDrag
+                  selectionMode={SelectionMode.Partial}
                   minZoom={0.1}
                   maxZoom={2.5}
                   fitViewOptions={FIT_OPTIONS}
@@ -544,7 +687,9 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
                           <li>Tirer un coin ou un bord d'un nœud sélectionné : le redimensionner</li>
                           <li>Tirer depuis le point bleu d'un nœud vers un autre : flèche · double-clic sur une flèche : son texte</li>
                           <li><kbd>Suppr</kbd> : supprimer la sélection (nœuds → corbeille Notion, ou flèches)</li>
-                          <li><kbd>Maj</kbd> + glisser sur le fond : sélectionner plusieurs éléments</li>
+                          <li>Glisser sur le fond : sélectionner plusieurs éléments · <kbd>Ctrl</kbd> + clic : ajouter à la sélection</li>
+                          <li>Clic droit ou clic molette + glisser : déplacer la vue · molette : zoom</li>
+                          <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> : annuler · <kbd>Ctrl</kbd>+<kbd>Y</kbd> : rétablir</li>
                           <li>Double-clic sur un nœud : ouvrir sa page dans le panneau ; panneau ouvert, un clic suffit</li>
                           <li>Double-clic sur un texte : le modifier · <kbd>Échap</kbd> : fermer le panneau</li>
                         </ul>

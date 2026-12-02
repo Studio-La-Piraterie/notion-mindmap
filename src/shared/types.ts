@@ -122,6 +122,8 @@ export interface MindmapApi {
   setLinks(pageId: string, links: string[]): Promise<Result<void>>;
   /** Met les pages à la corbeille Notion. */
   trashNodes(pageIds: string[]): Promise<Result<void>>;
+  /** Sort les pages de la corbeille Notion (annuler une suppression). */
+  restoreNodes(pageIds: string[]): Promise<Result<void>>;
   /** Couleur, forme, taille, taille du texte (et position après un redimensionnement). */
   styleNodes(dataSourceId: string, patches: NodeStylePatch[]): Promise<Result<void>>;
   /** Remplace les styles des flèches sortantes d'un nœud. */

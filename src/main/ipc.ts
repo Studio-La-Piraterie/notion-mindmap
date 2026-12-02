@@ -154,6 +154,10 @@ function registerEditing() {
     if (!isIdList(ids, 500)) return badInput('nœuds invalides');
     return withToken((api) => api.trashNodes(ids));
   });
+  ipcMain.handle(CHANNELS.restoreNodes, async (_e, ids: unknown): Promise<Result<void>> => {
+    if (!isIdList(ids, 500)) return badInput('nœuds invalides');
+    return withToken((api) => api.restoreNodes(ids));
+  });
 }
 
 export function registerIpc() {

@@ -179,6 +179,11 @@ export class NotionService {
   async trashNodes(pageIds: string[]): Promise<void> {
     for (const id of pageIds) await this.client.pages.update({ page_id: id, in_trash: true });
   }
+
+  /** Annuler une suppression : la page sort de la corbeille avec ses propriétés (position, style, liens). */
+  async restoreNodes(pageIds: string[]): Promise<void> {
+    for (const id of pageIds) await this.client.pages.update({ page_id: id, in_trash: false });
+  }
 }
 
 export class NotionMindmapReader {
