@@ -1,12 +1,13 @@
 // Canaux IPC entre l'interface et le processus principal. Tout renvoie un Result (jamais d'exception).
 import { ipcMain } from 'electron';
-import type { Cached, MindmapData, MindmapSummary, Result, SaveSettingsInput, SettingsState } from '@shared/types';
+import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodePosition, Result, SaveSettingsInput, SettingsState } from '@shared/types';
 import { parsePageId } from '@shared/notion-ids';
 import { CHANNELS } from '@shared/channels';
 import { settings } from './settings';
 import { cache } from './cache';
 import { NotionService, toAppError } from './notion/service';
 import { openLink } from './open-link';
+import { MAX_LINKS, MAX_NAME } from './notion/writes';
 
 let service: { token: string; api: NotionService } | null = null;
 function notion(token: string): NotionService {
@@ -81,7 +82,58 @@ async function fetchMindmap(dataSourceId: unknown): Promise<Result<MindmapData>>
   return r;
 }
 
+// --- Édition : l'interface n'est pas digne de confiance, chaque entrée est vérifiée. -------
+
+const isIdList = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length <= max && v.every(isId);
+const isCoord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7;
+const isName = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= MAX_NAME;
+const badInput = (what: string) => fail('invalid_input', `Modification refusée : ${what}.`);
+const tooManyLinks = () => fail('invalid_input', `Un nœud ne peut pas avoir plus de ${MAX_LINKS} flèches sortantes.`);
+
+async function createNode(input: unknown): Promise<Result<MindmapNode>> {
+  const i = input as Record<string, unknown> | null;
+  if (!i || !isId(i.dataSourceId) || !isName(i.name) || !isCoord(i.x) || !isCoord(i.y)) return badInput('nœud invalide');
+  const parent = i.parent as { id?: unknown; links?: unknown } | null | undefined;
+  if (parent != null && !isId(parent.id)) return badInput('parent invalide');
+  if (parent != null && !isIdList(parent.links, MAX_LINKS - 1)) return tooManyLinks();
+  return withToken((api) =>
+    api.createNode({
+      dataSourceId: i.dataSourceId as string,
+      name: (i.name as string).trim(),
+      x: i.x as number,
+      y: i.y as number,
+      parent: parent ? { id: parent.id as string, links: parent.links as string[] } : null,
+    }),
+  );
+}
+
+function registerEditing() {
+  ipcMain.handle(CHANNELS.createNode, (_e, input: unknown) => createNode(input));
+  ipcMain.handle(CHANNELS.renameNode, async (_e, id: unknown, name: unknown): Promise<Result<void>> => {
+    if (!isId(id) || !isName(name)) return badInput('nom invalide');
+    return withToken((api) => api.renameNode(id, name.trim()));
+  });
+  ipcMain.handle(CHANNELS.moveNodes, async (_e, positions: unknown): Promise<Result<void>> => {
+    const ok =
+      Array.isArray(positions) &&
+      positions.length <= 500 &&
+      positions.every((p: Partial<NodePosition>) => p && isId(p.id) && isCoord(p.x) && isCoord(p.y));
+    if (!ok) return badInput('positions invalides');
+    return withToken((api) => api.moveNodes(positions as NodePosition[]));
+  });
+  ipcMain.handle(CHANNELS.setLinks, async (_e, id: unknown, links: unknown): Promise<Result<void>> => {
+    if (!isId(id)) return badInput('nœud invalide');
+    if (!isIdList(links, MAX_LINKS)) return tooManyLinks();
+    return withToken((api) => api.setLinks(id, links));
+  });
+  ipcMain.handle(CHANNELS.trashNodes, async (_e, ids: unknown): Promise<Result<void>> => {
+    if (!isIdList(ids, 500)) return badInput('nœuds invalides');
+    return withToken((api) => api.trashNodes(ids));
+  });
+}
+
 export function registerIpc() {
+  registerEditing();
   ipcMain.handle(CHANNELS.getSettings, async (): Promise<Result<SettingsState>> => ({ ok: true, data: await state() }));
   ipcMain.handle(CHANNELS.saveSettings, (_e, input: SaveSettingsInput) => saveSettings(input ?? {}));
   ipcMain.handle(CHANNELS.clearToken, async (): Promise<Result<SettingsState>> => {

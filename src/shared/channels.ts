@@ -8,4 +8,9 @@ export const CHANNELS = {
   cachedMindmap: 'mindmap:cached',
   fetchMindmap: 'mindmap:fetch',
   openExternal: 'shell:open-external',
+  createNode: 'node:create',
+  renameNode: 'node:rename',
+  moveNodes: 'node:move',
+  setLinks: 'node:set-links',
+  trashNodes: 'node:trash',
 } as const;

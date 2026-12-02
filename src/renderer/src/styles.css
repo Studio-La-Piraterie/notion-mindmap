@@ -84,7 +84,33 @@ details ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
 .mind-name { overflow-wrap: anywhere; }
 .mind-icon { font-size: 16px; }
 .mind-shortcut { color: var(--muted); font-size: 12px; margin-left: auto; }
-.hidden-handle { opacity: 0; pointer-events: none; top: 50% !important; left: 50% !important; transform: translate(-50%, -50%); }
+.mind-node { position: relative; }
+.mind-node.pending { opacity: 0.55; }
+.mind-input { font: inherit; border: none; outline: none; background: transparent; padding: 0; min-width: 140px; width: 100%; }
+
+/* Cible d'une flèche : tout le nœud, mais seulement pendant qu'on tire une flèche (sinon le nœud se déplace). */
+.react-flow__handle.drop-handle {
+  position: absolute; inset: 0; width: auto; height: auto; transform: none; top: 0; left: 0;
+  border: none; border-radius: inherit; background: transparent; opacity: 0; pointer-events: none;
+}
+.mind-node.connecting .react-flow__handle.drop-handle { pointer-events: all; }
+.mind-node.connecting:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); }
+/* Source : un point à droite, visible au survol ou quand le nœud est sélectionné. */
+.react-flow__handle.link-handle {
+  width: 10px; height: 10px; right: -6px; background: var(--accent); border: 2px solid var(--panel);
+  opacity: 0; transition: opacity 0.12s; cursor: crosshair;
+}
+.mind-node:hover .link-handle, .mind-node.selected .link-handle { opacity: 1; }
+.mind-node.connecting .link-handle, .mind-node.pending .link-handle { opacity: 0; }
+
+.react-flow__edge.selected .react-flow__edge-path, .react-flow__edge:hover .react-flow__edge-path { stroke: var(--accent); stroke-width: 2.5; }
+.react-flow__connection-path { stroke: var(--accent); stroke-width: 1.5; }
+
+.toolbar-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 2px; }
+.canvas-help { font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--panel) 85%, transparent); padding: 4px 10px; border-radius: 6px; }
+.canvas-help summary { color: var(--muted); }
+.canvas-help ul { margin: 6px 0 2px; padding-left: 16px; line-height: 1.7; }
+.canvas-help kbd { font: inherit; font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; background: var(--panel); }
 .react-flow__edge-path { stroke: #9b9a97; stroke-width: 1.5; }
 /* Les boutons de React Flow gardent leur style propre (le style global des boutons écrase leurs icônes). */
 .react-flow__controls-button { padding: 4px; border-radius: 0; min-width: 0; }

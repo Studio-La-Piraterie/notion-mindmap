@@ -5,7 +5,9 @@ import { registerIpc } from './ipc';
 import { openLink } from './open-link';
 
 // Même dossier de données en dev et une fois installée (réglages, token chiffré) : %APPDATA%/notion-mindmap
-app.setPath('userData', path.join(app.getPath('appData'), 'notion-mindmap'));
+// En dev seulement, MINDMAP_USER_DATA permet de lancer une seconde instance de test à côté de l'app installée.
+const devUserData = !app.isPackaged ? process.env.MINDMAP_USER_DATA : undefined;
+app.setPath('userData', devUserData || path.join(app.getPath('appData'), 'notion-mindmap'));
 
 let mainWindow: BrowserWindow | null = null;
 

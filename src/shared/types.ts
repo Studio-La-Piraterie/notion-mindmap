@@ -69,6 +69,17 @@ export type MindmapData = {
   fetchedAt: string;
 };
 
+/** Création d'un nœud ; `parent` : le nœud dont il devient l'enfant (avec ses liens actuels). */
+export type NewNodeInput = {
+  dataSourceId: string;
+  name: string;
+  x: number;
+  y: number;
+  parent?: { id: string; links: string[] } | null;
+};
+
+export type NodePosition = { id: string; x: number; y: number };
+
 export type Cached<T> = { data: T; fetchedAt: string } | null;
 
 /** API exposée à l'interface par le preload (window.api). */
@@ -84,4 +95,12 @@ export interface MindmapApi {
   /** Relit la mindmap depuis Notion et met le cache à jour. */
   fetchMindmap(dataSourceId: string): Promise<Result<MindmapData>>;
   openExternal(url: string): Promise<void>;
+
+  // Édition : chaque appel écrit dans Notion.
+  createNode(input: NewNodeInput): Promise<Result<MindmapNode>>;
+  renameNode(pageId: string, name: string): Promise<Result<void>>;
+  moveNodes(positions: NodePosition[]): Promise<Result<void>>;
+  setLinks(pageId: string, links: string[]): Promise<Result<void>>;
+  /** Met les pages à la corbeille Notion. */
+  trashNodes(pageIds: string[]): Promise<Result<void>>;
 }

@@ -10,11 +10,12 @@ import {
   type DataSourceObjectResponse,
   type PageObjectResponse,
 } from '@notionhq/client';
-import type { AppError, MindmapData, MindmapNode, MindmapSummary, PageRef } from '@shared/types';
+import type { AppError, MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodePosition, PageRef } from '@shared/types';
 import { pageAppUrl } from '@shared/notion-ids';
 import { rateLimitedFetch } from './rate-limit';
 import { isMindmapSchema, type SchemaProperty } from './schema';
 import { pageToNode, type RawPage } from './nodes';
+import { linksProps, newNodeProps, positionProps, titleProps, withLink } from './writes';
 
 export function pageTitle(page: PageObjectResponse): string {
   for (const prop of Object.values(page.properties)) {
@@ -88,6 +89,40 @@ export class NotionService {
       }
     }
     return result.sort((a, b) => b.lastEditedTime.localeCompare(a.lastEditedTime));
+  }
+
+  // --- Écriture (étape 3) ---------------------------------------------------------------
+
+  /** Crée la page du nœud dans la base, puis l'ajoute aux liens du parent s'il y en a un. */
+  async createNode(input: NewNodeInput): Promise<MindmapNode> {
+    const page = await this.client.pages.create({
+      parent: { type: 'data_source_id', data_source_id: input.dataSourceId },
+      properties: newNodeProps(input.name, input.x, input.y) as never,
+    });
+    if (!isFullPage(page)) throw new Error('Réponse partielle à la création du nœud');
+    if (input.parent) await this.setLinks(input.parent.id, withLink(input.parent.links, page.id));
+    return pageToNode(page as unknown as RawPage).node;
+  }
+
+  async renameNode(pageId: string, name: string): Promise<void> {
+    await this.client.pages.update({ page_id: pageId, properties: titleProps(name) as never });
+  }
+
+  /** Une requête par nœud (l'API ne regroupe pas) ; le limiteur de débit les espace. */
+  async moveNodes(positions: NodePosition[]): Promise<void> {
+    for (const p of positions) {
+      await this.client.pages.update({ page_id: p.id, properties: positionProps(p.x, p.y) as never });
+    }
+  }
+
+  /** Remplace la liste des enfants d'un nœud (relation Liens). */
+  async setLinks(pageId: string, links: string[]): Promise<void> {
+    await this.client.pages.update({ page_id: pageId, properties: linksProps(links) as never });
+  }
+
+  /** Supprimer = mettre à la corbeille Notion : réversible, les liens réapparaissent à la restauration. */
+  async trashNodes(pageIds: string[]): Promise<void> {
+    for (const id of pageIds) await this.client.pages.update({ page_id: id, in_trash: true });
   }
 }
 

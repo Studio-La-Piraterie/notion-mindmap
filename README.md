@@ -24,6 +24,12 @@ Au premier lancement, l'écran **Réglages** demande le token d'une connexion No
 (notion.so/profile/integrations → New connection → API token). Il est stocké chiffré
 (`safeStorage`) dans `%APPDATA%\notion-mindmap\settings.json`.
 
+L'app ne tourne qu'en un seul exemplaire par dossier de données. Pour lancer une version de dev
+à côté de l'app installée, lui donner un autre dossier (en dev uniquement) :
+`$env:MINDMAP_USER_DATA = "$env:TEMP\mindmap-dev"; npm.cmd run dev` (y copier `settings.json`
+et `Local State` depuis `%APPDATA%
+otion-mindmap` pour garder le token).
+
 Test d'intégration contre le vrai Notion (ignoré sans token) :
 
 ```powershell

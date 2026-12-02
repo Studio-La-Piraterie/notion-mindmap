@@ -54,7 +54,7 @@ Base « Nœuds » (API `2025-09-03` : une base contient une *data source* ; on m
 0. ~~**Lever les risques**~~ — fait, voir `spikes/RESULTS.md` : panneau Notion ✅, API ✅, `mindmap://` ❌ remplacé par `http://localhost`.
 1. **Squelette** — Electron + Vite + React + TypeScript, écran Réglages, liste des mindmaps. *(fait : electron-vite 6, React 19 ; une mindmap = une base « Nœuds » reconnue à son schéma, trouvée par la recherche Notion)*
 2. **Canva en lecture** — nœuds et flèches depuis la base, cache local. *(fait : React Flow 13, arêtes « flottantes » entre bords de nœuds, nœuds sans X/Y rangés en colonne à droite, relecture à l'ouverture / au focus / toutes les 30 s ; double-clic = ouvre la page dans l'app Notion en attendant le panneau)*
-3. **Édition** — créer (= créer la page), renommer, déplacer, relier, supprimer.
+3. **Édition** — créer (= créer la page), renommer, déplacer, relier, supprimer. *(fait : double-clic sur le fond / « + Nœud » / Tab = enfant, F2 = renommer, glisser = position écrite à la fin du déplacement, point bleu → flèche, Suppr = corbeille Notion après confirmation ou retrait de flèche ; modifications appliquées tout de suite à l'écran puis écrites dans Notion une à une, dans l'ordre ; en cas d'échec, message et relecture depuis Notion)*
 4. **Side peek** — ouvrir un nœud l'affiche dans le panneau de l'app Mindmap (plus dans Notion) ; rafraîchissement du nœud à la fermeture ; bouton « Ouvrir dans Notion » (app de bureau).
 5. **Raccourcis** — recherche, nœud raccourci au style distinct, ouverture de la cible.
 6. **Nouvelle mindmap** — création depuis l'app (page + lien localhost + base + relation), ouverture via le lien localhost ; option de lancement au démarrage de Windows.

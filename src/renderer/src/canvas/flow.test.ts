@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MindmapNode } from '@shared/types';
-import { toFlow, UNPLACED_GAP_X, UNPLACED_STEP_Y } from './flow';
+import { mergeEdges, mergeNodes, toFlow, UNPLACED_GAP_X, UNPLACED_STEP_Y } from './flow';
 
 const n = (id: string, x: number | null, y: number | null, links: string[] = []): MindmapNode => ({
   id,
@@ -39,5 +39,25 @@ describe('toFlow', () => {
   it('gère une mindmap où aucun nœud n’est placé', () => {
     const g = toFlow([n('p', null, null), n('q', null, null)]);
     expect(g.nodes.map((x) => x.position)).toEqual([{ x: 0, y: 0 }, { x: 0, y: UNPLACED_STEP_Y }]);
+  });
+});
+
+describe('mergeNodes / mergeEdges', () => {
+  it('garde la sélection et la taille mesurée, sélectionne le nœud en cours de saisie', () => {
+    const prev = toFlow([n('a', 0, 0), n('b', 10, 10)]).nodes.map((x) => (x.id === 'a' ? { ...x, selected: true, measured: { width: 100, height: 40 } } : x));
+    const next = mergeNodes(toFlow([n('a', 5, 5), n('b', 10, 10), n('c', 0, 0)], 'c').nodes, prev);
+    expect(next.map((x) => [x.id, x.selected])).toEqual([['a', true], ['b', false], ['c', true]]);
+    expect(next[0].measured).toEqual({ width: 100, height: 40 });
+    expect(next[0].position).toEqual({ x: 5, y: 5 });
+  });
+  it("reprend la taille d'un nœud provisoire devenu vrai nœud", () => {
+    const prev = toFlow([n('tmp-1', 0, 0)]).nodes.map((x) => ({ ...x, measured: { width: 80, height: 36 } }));
+    const next = mergeNodes(toFlow([n('real', 0, 0)]).nodes, prev, new Map([['tmp-1', 'real']]));
+    expect(next[0].measured).toEqual({ width: 80, height: 36 });
+  });
+  it('garde la sélection des flèches', () => {
+    const g = toFlow([n('a', 0, 0, ['b']), n('b', 1, 1)]);
+    const prev = g.edges.map((e) => ({ ...e, selected: true }));
+    expect(mergeEdges(g.edges, prev)[0].selected).toBe(true);
   });
 });
