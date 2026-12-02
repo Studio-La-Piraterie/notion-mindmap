@@ -1,5 +1,6 @@
 {
   "name": "notion-mindmap",
+  "productName": "Mindmap",
   "private": true,
   "version": "0.1.0",
   "description": "Mindmaps sur canva infini dont chaque nœud est une page Notion",
@@ -9,7 +10,41 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dist": "electron-vite build && electron-builder --win --publish never"
+  },
+  "build": {
+    "appId": "app.notion-mindmap",
+    "productName": "Mindmap",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Mindmap",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "dependencies": {
+    "@notionhq/client": "^5.34.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -17,14 +52,12 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
-  },
-  "dependencies": {
-    "@notionhq/client": "^5.34.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
   }
 }

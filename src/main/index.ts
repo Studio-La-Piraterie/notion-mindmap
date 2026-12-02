@@ -3,6 +3,9 @@ import { app, BrowserWindow, shell } from 'electron';
 import path from 'node:path';
 import { registerIpc } from './ipc';
 
+// Même dossier de données en dev et une fois installée (réglages, token chiffré) : %APPDATA%/notion-mindmap
+app.setPath('userData', path.join(app.getPath('appData'), 'notion-mindmap'));
+
 let mainWindow: BrowserWindow | null = null;
 
 function createWindow() {
