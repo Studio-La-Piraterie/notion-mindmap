@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalId, cleanEdgeStyles, edgeLook, parseEdgeStyles, patchEdgeStyle, shapeFromLabel } from './styles';
+import { canonicalId, cleanEdgeStyles, cleanEdgeStyleSet, edgeLook, mergeEdgeStyles, parseEdgeStyles, patchEdgeStyle, shapeFromLabel } from './styles';
 
 const A = '42a6f18e-4aec-81ed-b554-e826ad378ba7';
 
@@ -41,5 +41,18 @@ describe('divers', () => {
   it('normalise un ID Notion', () => {
     expect(canonicalId(A.replace(/-/g, '').toUpperCase())).toBe(A);
     expect(canonicalId('tmp-123')).toBeNull();
+  });
+});
+
+describe('changements de styles de flèches', () => {
+  const A = '42a6f18e-4aec-81fd-a03b-c476614b3af6';
+  it('nettoie : IDs canoniques, null gardé, style invalide = défaut', () => {
+    expect(cleanEdgeStyleSet({ [A.replace(/-/g, '')]: { color: 'red', bad: 1 }, pasunid: { color: 'red' }, [A.replace('42', '43')]: null })).toEqual({
+      [A]: { color: 'red' },
+      [A.replace('42', '43')]: null,
+    });
+  });
+  it("fusionne avec les styles relus dans Notion (ceux des autres flèches restent)", () => {
+    expect(mergeEdgeStyles({ a: { color: 'red' }, b: { line: 'dashed' } }, { a: null, c: { dir: 'both' } })).toEqual({ b: { line: 'dashed' }, c: { dir: 'both' } });
   });
 });

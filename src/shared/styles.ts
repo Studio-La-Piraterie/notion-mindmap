@@ -98,6 +98,30 @@ export function cleanEdgeStyles(v: unknown): EdgeStyles {
   return out;
 }
 
+/** Changements de styles de flèches d'un nœud, par cible ; null = retour au style par défaut. */
+export type EdgeStyleSet = Record<string, EdgeStyle | null>;
+
+/** Nettoie des changements venus de l'interface (IDs canoniques, styles valides ou null). */
+export function cleanEdgeStyleSet(v: unknown): EdgeStyleSet {
+  const out: EdgeStyleSet = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [k, s] of Object.entries(v as Record<string, unknown>)) {
+    const id = canonicalId(k);
+    if (id) out[id] = s === null ? null : cleanEdgeStyle(s);
+  }
+  return out;
+}
+
+/** Applique des changements aux styles relus dans Notion. */
+export function mergeEdgeStyles(current: EdgeStyles, set: EdgeStyleSet): EdgeStyles {
+  const out: EdgeStyles = { ...current };
+  for (const [k, s] of Object.entries(set)) {
+    if (s) out[k] = s;
+    else delete out[k];
+  }
+  return out;
+}
+
 export function parseEdgeStyles(json: string): EdgeStyles {
   if (!json.trim()) return {};
   try {

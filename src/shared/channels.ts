@@ -11,11 +11,11 @@ export const CHANNELS = {
   createNode: 'node:create',
   renameNode: 'node:rename',
   moveNodes: 'node:move',
-  setLinks: 'node:set-links',
+  updateLinks: 'node:update-links',
   trashNodes: 'node:trash',
   restoreNodes: 'node:restore',
   styleNodes: 'node:style',
-  setEdgeStyles: 'node:edge-styles',
+  patchEdgeStyles: 'node:edge-styles',
   peekOpen: 'peek:open',
   peekBounds: 'peek:bounds',
   peekClose: 'peek:close',
@@ -24,4 +24,9 @@ export const CHANNELS = {
   peekOpenInNotion: 'peek:open-in-notion',
   /** Événement main → interface. */
   peekState: 'peek:state',
+  /** Mise à jour automatique. */
+  updateReady: 'update:ready',
+  installUpdate: 'update:install',
+  /** Événement main → interface : une nouvelle version est téléchargée. */
+  updateReadyEvent: 'update:ready-event',
 } as const;

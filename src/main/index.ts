@@ -4,6 +4,7 @@ import path from 'node:path';
 import { registerIpc } from './ipc';
 import { openLink } from './open-link';
 import { NotionPeek, registerPeekIpc } from './peek';
+import { startUpdater } from './updater';
 
 // Même dossier de données en dev et une fois installée (réglages, token chiffré) : %APPDATA%/notion-mindmap
 // En dev seulement, MINDMAP_USER_DATA permet de lancer une seconde instance de test à côté de l'app installée.
@@ -68,6 +69,7 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc();
     registerPeekIpc(() => peek);
     createWindow();
+    startUpdater(() => mainWindow);
   });
   app.on('before-quit', () => peek?.flush());
   app.on('window-all-closed', () => app.quit());

@@ -13,8 +13,6 @@ import {
   renameNode,
   replaceTemp,
   resizeNode,
-  savedEdgeStyles,
-  savedLinks,
   styleEdges,
   styleNodes,
 } from './editing';
@@ -62,7 +60,6 @@ describe('édition locale', () => {
     const d = replaceTemp(tmp, { ...node('real'), name: 'Créé' })(data(node('a', [tmp]), { ...node(tmp), name: 'Créé' }));
     expect(get(d, 'a').links).toEqual(['real']);
     expect(get(d, 'real').name).toBe('Créé');
-    expect(savedLinks(data(node('a', ['b', tmp])), 'a')).toEqual(['b']);
   });
 
   it('place un enfant à droite du parent, sous ses frères', () => {
@@ -89,10 +86,6 @@ describe('styles locaux', () => {
     expect(get(d, 'a').edgeStyles).toEqual({ c: { color: 'red' } });
     d = removeLinks('a', ['c'])(d);
     expect(get(d, 'a')).toMatchObject({ links: ['b'], edgeStyles: {} });
-  });
-  it("n'écrit pas le style d'une flèche vers un nœud provisoire", () => {
-    const d = data({ ...node('a', ['b', 'tmp-1']), edgeStyles: { b: { color: 'red' }, 'tmp-1': { color: 'blue' } } });
-    expect(savedEdgeStyles(d, 'a')).toEqual({ b: { color: 'red' } });
   });
   it("garde le style d'un post-it quand il devient un vrai nœud", () => {
     const d = data(draftNode('tmp-1', 0, 0, 'page', { shape: 'sticky', width: 160, height: 160 }));

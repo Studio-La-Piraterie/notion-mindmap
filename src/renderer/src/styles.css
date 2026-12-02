@@ -23,6 +23,7 @@ a { color: var(--accent); }
 .topbar { display: flex; align-items: center; gap: 16px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .brand { font-weight: 600; }
 .topbar nav { display: flex; gap: 4px; }
+.update-ready { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted, #6b6b6b); }
 .content { flex: 1; overflow: auto; padding: 28px; }
 .settings, .list { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 

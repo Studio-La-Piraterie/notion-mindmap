@@ -1,10 +1,25 @@
-// État d'une mindmap : cache local d'abord, puis Notion ; relecture au retour du focus et toutes les 30 s.
+// État d'une mindmap : cache local d'abord, puis Notion ; relecture toutes les 5 s quand l'app est au premier plan
+// (15 s si elle est visible sans être active, jamais si elle est réduite) pour voir les changements des autres.
 // Les modifications sont appliquées localement tout de suite, puis écrites dans Notion une par une, dans l'ordre.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppError, MindmapData, Result } from '@shared/types';
 
-const PERIOD_MS = 30_000;
-const FOCUS_MIN_GAP_MS = 5_000;
+/** Relecture quand la fenêtre est active / visible mais inactive. Chaque relecture coûte en général une requête Notion. */
+export const POLL_FOCUSED_MS = 5_000;
+export const POLL_VISIBLE_MS = 15_000;
+
+/** Délai avant la prochaine relecture automatique ; null = pas de relecture (fenêtre réduite ou cachée). */
+export function pollDelay(hidden: boolean, focused: boolean): number | null {
+  if (hidden) return null;
+  return focused ? POLL_FOCUSED_MS : POLL_VISIBLE_MS;
+}
+
+type RefreshOptions = {
+  /** Tout relire (sinon : seulement les pages modifiées, avec une relecture complète régulière). */
+  full?: boolean;
+  /** Relecture de fond : pas de « Synchronisation… » à l'écran. */
+  silent?: boolean;
+};
 
 export type SyncState =
   | { status: 'syncing' }
@@ -35,17 +50,19 @@ export function useMindmapSync(dataSourceId: string, onAuthError: (e: AppError) 
     setDataState(d);
   }, []);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (opts: RefreshOptions = {}) => {
     if (inFlight.current || pending.current > 0) return;
     inFlight.current = true;
     lastAttempt.current = Date.now();
     const gen = generation.current;
-    setSync({ status: 'syncing' });
-    const r = await window.api.fetchMindmap(dataSourceId);
+    if (!opts.silent) setSync({ status: 'syncing' });
+    const r = await window.api.fetchMindmap(dataSourceId, opts.full);
     inFlight.current = false;
     if (r.ok) {
       // Modifiée localement pendant la lecture, ou interaction en cours : on garde l'écran, la prochaine lecture rattrapera.
-      if (gen === generation.current && holds.current === 0 && pending.current === 0) setData(r.data);
+      // Rien de changé : on ne redessine pas le canva.
+      const fresh = gen === generation.current && holds.current === 0 && pending.current === 0;
+      if (fresh && JSON.stringify(r.data.nodes) !== JSON.stringify(dataRef.current?.nodes)) setData(r.data);
       setSync(lastError.current ? { status: 'error', error: lastError.current } : { status: 'ok', at: new Date(r.data.fetchedAt) });
       lastError.current = null;
     } else if (r.error.code === 'unauthorized' || r.error.code === 'no_token') {
@@ -85,7 +102,7 @@ export function useMindmapSync(dataSourceId: string, onAuthError: (e: AppError) 
           if (pending.current === 0) {
             generation.current++;
             if (lastError.current) setSync({ status: 'error', error: lastError.current });
-            void refresh();
+            void refresh({ silent: !lastError.current });
           }
         }
       });
@@ -113,19 +130,13 @@ export function useMindmapSync(dataSourceId: string, onAuthError: (e: AppError) 
     };
   }, [dataSourceId, refresh, setData]);
 
-  // Retour sur la fenêtre + relecture périodique quand l'app est au premier plan.
+  // Relecture régulière (changements des autres), plus rapide quand l'app est active ; au retour sur la fenêtre, dans la seconde.
   useEffect(() => {
-    const onFocus = () => {
-      if (Date.now() - lastAttempt.current > FOCUS_MIN_GAP_MS) refresh();
-    };
     const timer = setInterval(() => {
-      if (document.hasFocus()) refresh();
-    }, PERIOD_MS);
-    window.addEventListener('focus', onFocus);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
-    };
+      const delay = pollDelay(document.hidden, document.hasFocus());
+      if (delay !== null && Date.now() - lastAttempt.current >= delay) void refresh({ silent: true });
+    }, 1000);
+    return () => clearInterval(timer);
   }, [refresh]);
 
   return { data, sync, refresh, apply, save, current, hold };

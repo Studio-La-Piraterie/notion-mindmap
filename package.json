@@ -2,7 +2,7 @@
   "name": "notion-mindmap",
   "productName": "Mindmap",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Mindmaps sur canva infini dont chaque nœud est une page Notion",
   "main": "out/main/index.js",
   "scripts": {
@@ -33,7 +33,16 @@
         }
       ]
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Studio-La-Piraterie",
+        "repo": "notion-mindmap",
+        "releaseType": "release"
+      }
+    ],
     "nsis": {
+      "artifactName": "Mindmap-Setup-${version}.${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
@@ -45,7 +54,8 @@
     }
   },
   "dependencies": {
-    "@notionhq/client": "^5.34.0"
+    "@notionhq/client": "^5.34.0",
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

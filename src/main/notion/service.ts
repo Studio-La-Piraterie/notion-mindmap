@@ -15,9 +15,9 @@ import { pageAppUrl } from '@shared/notion-ids';
 import { rateLimitedFetch } from './rate-limit';
 import { isMindmapSchema, type SchemaProperty } from './schema';
 import { pageToNode, type RawPage } from './nodes';
-import { edgeStylesProps, linksProps, newNodeProps, nodeStyleProps, positionProps, titleProps, withLink } from './writes';
+import { applyLinkDelta, edgeStylesProps, linksProps, MAX_LINKS, newNodeProps, nodeStyleProps, positionProps, titleProps } from './writes';
 import { planStyleSchema } from './style-schema';
-import type { ColorName, EdgeStyles, NodeStylePatch } from '@shared/styles';
+import { mergeEdgeStyles, type ColorName, type EdgeStyleSet, type NodeStylePatch } from '@shared/styles';
 
 export function pageTitle(page: PageObjectResponse): string {
   for (const prop of Object.values(page.properties)) {
@@ -46,6 +46,11 @@ export class NotionService {
   /** Lit tous les nœuds d'une mindmap. */
   loadMindmap(dataSourceId: string): Promise<MindmapData> {
     return new NotionMindmapReader(this.client).load(dataSourceId);
+  }
+
+  /** Nœuds modifiés depuis `since` (ISO) : une seule requête en général. */
+  loadChanges(dataSourceId: string, since: string): Promise<MindmapNode[]> {
+    return new NotionMindmapReader(this.client).nodes(dataSourceId, { timestamp: 'last_edited_time', last_edited_time: { on_or_after: since } });
   }
 
   async getPage(pageId: string): Promise<PageRef> {
@@ -106,7 +111,7 @@ export class NotionService {
       properties: newNodeProps(input.name, input.x, input.y, kind) as never,
     });
     if (!isFullPage(page)) throw new Error('Réponse partielle à la création du nœud');
-    if (input.parent) await this.setLinks(input.parent.id, withLink(input.parent.links, page.id));
+    if (input.parent) await this.updateLinks(input.parent.id, [page.id], []);
     return pageToNode(page as unknown as RawPage).node;
   }
 
@@ -121,9 +126,25 @@ export class NotionService {
     }
   }
 
-  /** Remplace la liste des enfants d'un nœud (relation Liens). */
-  async setLinks(pageId: string, links: string[]): Promise<void> {
-    await this.client.pages.update({ page_id: pageId, properties: linksProps(links) as never });
+  /**
+   * Ajoute / retire des enfants (relation Liens). La liste est relue dans Notion juste avant d'écrire :
+   * une flèche ajoutée entre-temps par quelqu'un d'autre n'est pas effacée.
+   */
+  async updateLinks(pageId: string, add: string[], remove: string[]): Promise<void> {
+    const node = await this.readNode(pageId);
+    const next = applyLinkDelta(node.links, add, remove, pageId);
+    if (next.length === node.links.length && next.every((id, i) => id === node.links[i])) return;
+    if (next.length > MAX_LINKS) throw new Error(`Un nœud ne peut pas avoir plus de ${MAX_LINKS} flèches sortantes.`);
+    await this.client.pages.update({ page_id: pageId, properties: linksProps(next) as never });
+  }
+
+  /** État actuel d'un nœud dans Notion (liens complets, styles des flèches). */
+  private async readNode(pageId: string): Promise<MindmapNode> {
+    const page = await this.client.pages.retrieve({ page_id: pageId });
+    if (!isFullPage(page)) throw new Error('Réponse partielle pour le nœud ' + pageId);
+    const { node, linksTruncated } = pageToNode(page as unknown as RawPage);
+    if (linksTruncated) node.links = await new NotionMindmapReader(this.client).allRelationIds(page.id, linksTruncated.propertyId);
+    return node;
   }
 
   // --- Styles (étape 5) -----------------------------------------------------------------
@@ -138,8 +159,14 @@ export class NotionService {
     });
   }
 
-  async setEdgeStyles(dataSourceId: string, pageId: string, styles: EdgeStyles): Promise<void> {
-    await this.withStyleSchema(dataSourceId, () => this.client.pages.update({ page_id: pageId, properties: edgeStylesProps(styles) as never }).then(() => undefined));
+  /** Change le style de certaines flèches d'un nœud ; les autres styles sont relus dans Notion et gardés. */
+  async patchEdgeStyles(dataSourceId: string, pageId: string, set: EdgeStyleSet): Promise<void> {
+    await this.withStyleSchema(dataSourceId, async () => {
+      const current = (await this.readNode(pageId)).edgeStyles ?? {};
+      const next = mergeEdgeStyles(current, set);
+      if (JSON.stringify(next) === JSON.stringify(current)) return;
+      await this.client.pages.update({ page_id: pageId, properties: edgeStylesProps(next) as never });
+    });
   }
 
   private async withStyleSchema(dataSourceId: string, fn: (colors: Record<ColorName, string>) => Promise<void>) {
@@ -191,10 +218,16 @@ export class NotionMindmapReader {
 
   /** Lit tous les nœuds d'une mindmap (pagination + liens au-delà de 25 complétés). */
   async load(dataSourceId: string): Promise<MindmapData> {
+    const nodes = await this.nodes(dataSourceId);
+    return { dataSourceId, nodes, fetchedAt: new Date().toISOString() };
+  }
+
+  /** Nœuds de la base (tous, ou ceux qui passent le filtre), pages à la corbeille exclues. */
+  async nodes(dataSourceId: string, filter?: object): Promise<MindmapNode[]> {
     const nodes: MindmapNode[] = [];
     let cursor: string | undefined;
     do {
-      const res = await this.client.dataSources.query({ data_source_id: dataSourceId, start_cursor: cursor, page_size: 100 });
+      const res = await this.client.dataSources.query({ data_source_id: dataSourceId, start_cursor: cursor, page_size: 100, ...(filter ? { filter: filter as never } : {}) });
       for (const r of res.results) {
         if (!isFullPage(r) || r.in_trash) continue;
         const { node, linksTruncated } = pageToNode(r as unknown as RawPage);
@@ -203,10 +236,10 @@ export class NotionMindmapReader {
       }
       cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
     } while (cursor);
-    return { dataSourceId, nodes, fetchedAt: new Date().toISOString() };
+    return nodes;
   }
 
-  private async allRelationIds(pageId: string, propertyId: string): Promise<string[]> {
+  async allRelationIds(pageId: string, propertyId: string): Promise<string[]> {
     const ids: string[] = [];
     let cursor: string | undefined;
     do {

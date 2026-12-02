@@ -1,5 +1,5 @@
 // Types partagés entre le processus principal, le preload et l'interface.
-import type { ColorName, EdgeStyles, NodeShape, NodeStylePatch } from './styles';
+import type { ColorName, EdgeStyles, EdgeStyleSet, NodeShape, NodeStylePatch } from './styles';
 
 /** Codes d'erreur que l'interface sait présenter. */
 export type ErrorCode =
@@ -87,7 +87,7 @@ export type NewNodeInput = {
   name: string;
   x: number;
   y: number;
-  parent?: { id: string; links: string[] } | null;
+  parent?: { id: string } | null;
   /** Texte libre plutôt que nœud classique. */
   kind?: 'page' | 'text';
 };
@@ -111,23 +111,24 @@ export interface MindmapApi {
   listMindmaps(): Promise<Result<MindmapSummary[]>>;
   /** Contenu d'une mindmap depuis le cache local, null si jamais chargée. */
   cachedMindmap(dataSourceId: string): Promise<Result<MindmapData | null>>;
-  /** Relit la mindmap depuis Notion et met le cache à jour. */
-  fetchMindmap(dataSourceId: string): Promise<Result<MindmapData>>;
+  /** Relit la mindmap depuis Notion (seules les pages modifiées, sauf `full`) et met le cache à jour. */
+  fetchMindmap(dataSourceId: string, full?: boolean): Promise<Result<MindmapData>>;
   openExternal(url: string): Promise<void>;
 
   // Édition : chaque appel écrit dans Notion.
   createNode(input: NewNodeInput): Promise<Result<MindmapNode>>;
   renameNode(pageId: string, name: string): Promise<Result<void>>;
   moveNodes(positions: NodePosition[]): Promise<Result<void>>;
-  setLinks(pageId: string, links: string[]): Promise<Result<void>>;
+  /** Ajoute / retire des flèches sortantes ; les liens sont relus dans Notion juste avant (pas d'écrasement). */
+  updateLinks(pageId: string, add: string[], remove: string[]): Promise<Result<void>>;
   /** Met les pages à la corbeille Notion. */
   trashNodes(pageIds: string[]): Promise<Result<void>>;
   /** Sort les pages de la corbeille Notion (annuler une suppression). */
   restoreNodes(pageIds: string[]): Promise<Result<void>>;
   /** Couleur, forme, taille, taille du texte (et position après un redimensionnement). */
   styleNodes(dataSourceId: string, patches: NodeStylePatch[]): Promise<Result<void>>;
-  /** Remplace les styles des flèches sortantes d'un nœud. */
-  setEdgeStyles(dataSourceId: string, pageId: string, styles: EdgeStyles): Promise<Result<void>>;
+  /** Change le style de certaines flèches sortantes d'un nœud (relu dans Notion juste avant). */
+  patchEdgeStyles(dataSourceId: string, pageId: string, set: EdgeStyleSet): Promise<Result<void>>;
 
   // Panneau Notion (side peek).
   /** Ouvre une page Notion dans le panneau ; false si le lien n'est pas une page Notion. */
@@ -140,4 +141,11 @@ export interface MindmapApi {
   peekOpenInNotion(): Promise<void>;
   /** Abonnement à l'état du panneau ; renvoie la fonction de désabonnement. */
   onPeekState(listener: (state: PeekState) => void): () => void;
+
+  // Mise à jour automatique.
+  /** Version téléchargée et prête à installer, sinon null. */
+  updateReady(): Promise<string | null>;
+  /** Ferme l'app, installe la nouvelle version et la relance. */
+  installUpdate(): Promise<void>;
+  onUpdateReady(listener: (version: string) => void): () => void;
 }

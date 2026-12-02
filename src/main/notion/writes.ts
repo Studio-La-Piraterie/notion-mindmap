@@ -1,5 +1,5 @@
 // Propriétés Notion à écrire pour modifier un nœud (fonctions pures, testées).
-import { SHAPE_LABELS, type ColorName, type EdgeStyles, type NodeStylePatch } from '@shared/styles';
+import { canonicalId, SHAPE_LABELS, type ColorName, type EdgeStyles, type NodeStylePatch } from '@shared/styles';
 import { KIND_LABELS, PROP } from './schema';
 
 /** Limite de l'API : 100 éléments par propriété relation dans une même requête. */
@@ -29,8 +29,23 @@ export const newNodeProps = (name: string, x: number, y: number, kind: 'page' | 
   ...positionProps(x, y),
 });
 
-/** Ajoute `id` à la liste sans doublon. */
-export const withLink = (links: string[], id: string) => (links.includes(id) ? links : [...links, id]);
+/**
+ * Liens relus dans Notion + ajouts − retraits : les flèches ajoutées entre-temps par quelqu'un d'autre sont gardées.
+ * Sans doublon ni flèche vers soi-même ; l'ordre existant est conservé.
+ */
+export function applyLinkDelta(current: string[], add: string[], remove: string[], self?: string): string[] {
+  const key = (id: string) => canonicalId(id) ?? id;
+  const removed = new Set(remove.map(key));
+  const out = current.filter((id) => !removed.has(key(id)));
+  const seen = new Set(out.map(key));
+  for (const id of add) {
+    const k = key(id);
+    if (seen.has(k) || (self && k === key(self))) continue;
+    seen.add(k);
+    out.push(id);
+  }
+  return out;
+}
 
 const num = (v: number | null) => ({ number: v === null ? null : Math.round(v) });
 

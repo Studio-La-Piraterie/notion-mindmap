@@ -52,9 +52,9 @@ Base « Nœuds » (API `2025-09-03` : une base contient une *data source* ; on m
 - Ouvrir une page hors de l'app = **toujours l'app de bureau Notion** (`notion://www.notion.so/<id>`), jamais le navigateur ; le navigateur ne sert qu'aux liens non Notion ou si l'app Notion n'est pas installée.
 
 **Synchro**
-- Lecture : à l'ouverture, au retour de focus, à la fermeture du peek, et toutes les ~30 s quand l'app est active.
+- Lecture : à l'ouverture, puis toutes les 5 s quand l'app est active (15 s visible, jamais réduite), seulement les pages modifiées ; relecture complète toutes les 30 s ; à la fermeture du peek.
 - Écriture des positions : à la fin du drag, regroupée.
-- Conflits : dernière écriture gagne (à revoir à l'étape 6, multi-utilisateur).
+- Conflits : liens et styles de flèches écrits par différence (relus avant écriture) ; le reste, dernière écriture gagne (étape 6).
 
 ## 3. Étapes
 
@@ -65,9 +65,11 @@ Base « Nœuds » (API `2025-09-03` : une base contient une *data source* ; on m
 4. **Side peek** — ouvrir un nœud l'affiche dans le panneau de l'app Mindmap (plus dans Notion) ; rafraîchissement du nœud à la fermeture ; bouton « Ouvrir dans Notion » (app de bureau). *(fait : double-clic → panneau à droite, largeur réglable et mémorisée ; panneau ouvert, un clic sur un autre nœud change de page ; raccourci → page cible ; Échap ou ✕ ferme ; relecture de la mindmap à chaque changement de page, à la fermeture et toutes les 15 s panneau ouvert ; la session Notion du panneau est propre à l'app : se connecter une fois dans le panneau)*
 5. **Personnalisation façon Miro** *(fait : barre flottante au-dessus de la sélection — forme, couleur, taille du texte, taille automatique, renommer, ouvrir, supprimer ; poignées pour redimensionner ; barre sur la flèche sélectionnée — couleur, trait plein / tirets / pointillés, sens, pointe pleine ou vide, texte ; double-clic sur une flèche = son texte ; post-it (N) et texte libre (T) ; un enfant créé avec Tab reprend la forme et la couleur de son parent ; tout est enregistré dans la base Notion)*
 5 bis. **Navigation et annuler** *(fait : clic droit ou clic molette + glisser = déplacer la vue, y compris depuis un nœud ; clic gauche + glisser sur le fond = sélection (nœuds touchés) ; Ctrl+Z / Ctrl+Y (ou Ctrl+Maj+Z) et boutons ↶ ↷ : annulent création, renommage, déplacement, taille, style, flèches et suppression — une suppression annulée sort la page de la corbeille Notion ; l'historique (100 actions) est propre à la session et à la mindmap ouverte ; les annulations sont des différences, elles ne défont pas les changements faits ailleurs entre-temps)*
-6. **Multi-utilisateur** — token partagé (chacun le colle dans l'app), synchro rapide (relecture des seules pages modifiées, ~5–10 s), écritures sans écraser les changements des autres (relire avant d'écrire les liens et styles de flèches), mise à jour automatique de l'app.
+6. **Multi-utilisateur** *(fait : token partagé — chacun le colle dans Réglages ; relecture toutes les 5 s app active, 15 s visible, jamais réduite — seules les pages modifiées depuis la dernière lecture (filtre `last_edited_time`, 1 requête), relecture complète toutes les 30 s pour voir les suppressions ; l'écran ne se redessine que si quelque chose a changé ; liens et styles de flèches écrits par différence (le nœud est relu dans Notion juste avant) : on n'efface plus ce qu'un autre a ajouté entre-temps ; positions, noms et styles de nœud : la dernière écriture gagne, champ par champ ; mise à jour automatique via les versions publiées sur GitHub — dépôt public `Studio-La-Piraterie/notion-mindmap`, vérification au lancement et toutes les 4 h, installation à la fermeture ou bouton « Redémarrer »)*
+   - Publier une version : `npm.cmd run dist`, puis créer une release GitHub `vX.Y.Z` avec `release/Mindmap-Setup-X.Y.Z.exe`, son `.blockmap` et `release/latest.yml`.
+   - Budget de requêtes (token commun, ~3 req/s) : ~0,2 req/s par personne active, donc ~2 req/s pour 10 personnes actives en même temps ; Notion fait patienter au-delà (réessai automatique du client).
 7. **Raccourcis** — recherche, nœud raccourci au style distinct, ouverture de la cible.
-8. **Nouvelle mindmap** — création depuis l'app (page + lien localhost + base + relation), ouverture via le lien localhost ; option de lancement au démarrage de Windows.
+8. **Nouvelle mindmap** — bouton « + Nouvelle mindmap » : nom + **endroit au choix** (recherche parmi la page racine et toutes ses sous-pages) ; l'app y crée une sous-page au nom de la mindmap (base Nœuds + relation + lien localhost « Ouvrir dans Mindmap ») et l'ouvre. Plusieurs mindmaps à des endroits différents (déjà gérées en lecture : toute base au bon schéma visible par la connexion). Ouverture via le lien localhost ; option de lancement au démarrage de Windows.
 9. **Finitions** — erreurs, hors ligne, raccourcis clavier, installateur (electron-builder).
 
 ## 4. Hors V1

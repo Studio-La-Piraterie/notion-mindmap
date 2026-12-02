@@ -10,6 +10,13 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ name: 'loading' });
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [notice, setNotice] = useState<AppError | null>(null);
+  /** Nouvelle version téléchargée en arrière-plan. */
+  const [update, setUpdate] = useState<string | null>(null);
+
+  useEffect(() => {
+    void window.api.updateReady().then((v) => v && setUpdate(v));
+    return window.api.onUpdateReady(setUpdate);
+  }, []);
 
   useEffect(() => {
     window.api.getSettings().then((r) => {
@@ -46,6 +53,14 @@ export function App() {
             Réglages
           </button>
         </nav>
+        {update && (
+          <span className="update-ready">
+            Version {update} prête
+            <button className="primary" onClick={() => void window.api.installUpdate()} title="Ferme l'app, installe la nouvelle version et la relance">
+              Redémarrer
+            </button>
+          </span>
+        )}
       </header>
       {screen.name === 'mindmap' ? (
         <MindmapScreen key={screen.mindmap.dataSourceId} mindmap={screen.mindmap} onBack={showList} onAuthError={onAuthError} />

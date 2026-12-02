@@ -19,7 +19,7 @@ import {
   SelectionMode,
 } from '@xyflow/react';
 import type { AppError, MindmapNode, MindmapSummary, NodePosition } from '@shared/types';
-import type { EdgeStylePatch, NodeStyle } from '@shared/styles';
+import type { EdgeStylePatch, EdgeStyleSet, NodeStyle } from '@shared/styles';
 import { panelUrl } from '@shared/notion-ids';
 import { mergeEdges, mergeNodes, toFlow, type MindFlowEdge, type MindFlowNode } from '../canvas/flow';
 import { MindNode, NodeEditorContext, type NodeEditor } from '../canvas/MindNode';
@@ -41,8 +41,6 @@ import {
   renameNode,
   replaceTemp,
   resizeNode,
-  savedEdgeStyles,
-  savedLinks,
   styleEdges,
   styleNodes,
 } from '../canvas/editing';
@@ -57,8 +55,6 @@ const isMac = navigator.platform.toLowerCase().includes('mac');
 /** Décalage pour qu'un nouveau nœud soit centré sur le point cliqué (taille approximative). */
 const NEW_NODE_OFFSET = { x: 60, y: 18 };
 const FIT_OPTIONS = { padding: 0.2, maxZoom: 1.2 };
-/** Relecture plus fréquente pendant qu'une page est ouverte dans le panneau (titre modifié dans Notion). */
-const PEEK_REFRESH_MS = 15_000;
 const STICKY_SIZE = 160;
 
 /** Parties du style qu'un enfant créé avec Tab reprend de son parent. */
@@ -152,6 +148,17 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     for (const n of current()?.nodes ?? []) if (set.has(n.id)) graveyard.current.set(n.id, n);
   };
 
+  /** Liens à écrire : jamais d'ID provisoire (nœud pas encore créé). */
+  const linkDelta = (id: string, add: string[], remove: string[]) => {
+    const a = add.filter((x) => !isTemp(x));
+    const r = remove.filter((x) => !isTemp(x));
+    return a.length || r.length ? window.api.updateLinks(id, a, r) : null;
+  };
+  const edgeStyleSet = (id: string, set: EdgeStyleSet) => {
+    const clean = Object.fromEntries(Object.entries(set).filter(([k]) => !isTemp(k)));
+    return Object.keys(clean).length ? window.api.patchEdgeStyles(dsId, id, clean) : null;
+  };
+
   const writeOp = (op: Op) => {
     const d = current();
     const alive = new Set(d?.nodes.map((n) => n.id));
@@ -167,9 +174,9 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         return ps.length ? window.api.styleNodes(dsId, ps) : null;
       }
       case 'links':
-        return alive.has(op.id) ? window.api.setLinks(op.id, savedLinks(d, op.id)) : null;
+        return alive.has(op.id) ? linkDelta(op.id, op.add, op.remove) : null;
       case 'edgeStyles':
-        return alive.has(op.id) ? window.api.setEdgeStyles(dsId, op.id, savedEdgeStyles(d, op.id)) : null;
+        return alive.has(op.id) ? edgeStyleSet(op.id, op.set) : null;
       case 'trash':
         return window.api.trashNodes(op.ids);
       case 'restore':
@@ -273,7 +280,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
               name,
               x: n.x ?? 0,
               y: n.y ?? 0,
-              parent: parentOk ? { id: parentId, links: savedLinks(d, parentId) } : null,
+              parent: parentOk ? { id: parentId } : null,
               kind: n.kind === 'text' ? 'text' : 'page',
             });
           } finally {
@@ -369,14 +376,10 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
 
   // --- Relier --------------------------------------------------------------------------
 
-  const writeLinks = useCallback(
-    (from: string) => save(() => window.api.setLinks(from, savedLinks(current(), from))),
-    [current, save],
-  );
-  const writeEdgeStyles = useCallback(
-    (from: string) => save(() => window.api.setEdgeStyles(dsId, from, savedEdgeStyles(current(), from))),
-    [current, dsId, save],
-  );
+  // Écritures par différence (ajouts / retraits, styles de certaines flèches) : Notion relit le nœud juste avant,
+  // les changements faits entre-temps par quelqu'un d'autre sont gardés.
+  const writeLinks = (from: string, add: string[], remove: string[]) => save(() => linkDelta(from, add, remove));
+  const writeEdgeStyles = (from: string, set: EdgeStyleSet) => save(() => edgeStyleSet(from, set));
 
   const onConnect = (c: Connection) => {
     const { source, target } = c;
@@ -384,7 +387,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     if (current()?.nodes.find((n) => n.id === source)?.links.includes(target)) return;
     record({ undo: [{ t: 'links', id: source, add: [], remove: [target] }], redo: [{ t: 'links', id: source, add: [target], remove: [] }] });
     apply(addLink(source, target));
-    writeLinks(source);
+    writeLinks(source, [target], []);
   };
 
   // --- Supprimer -----------------------------------------------------------------------
@@ -417,8 +420,8 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     for (const [source, targets] of bySource) {
       const styled = targets.some((t) => current()?.nodes.find((n) => n.id === source)?.edgeStyles?.[t]);
       apply(removeLinks(source, targets));
-      writeLinks(source);
-      if (styled) writeEdgeStyles(source);
+      writeLinks(source, [], targets);
+      if (styled) writeEdgeStyles(source, Object.fromEntries(targets.map((t) => [t, null])));
     }
   };
 
@@ -449,15 +452,11 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
   };
   const closePeek = useCallback(() => setPeek(null), []);
 
-  // Panneau ouvert : relecture régulière ; changement de page ou fermeture : relecture immédiate (titre modifié dans Notion).
+  // Changement de page dans le panneau ou fermeture : relecture immédiate (titre modifié dans Notion).
   const peekNode = peek?.nodeId;
   useEffect(() => {
     if (!peekNode) return;
-    const timer = setInterval(() => void refresh(), PEEK_REFRESH_MS);
-    return () => {
-      clearInterval(timer);
-      void refresh();
-    };
+    return () => void refresh({ silent: true });
   }, [peekNode, refresh]);
 
   // --- Styles (barres d'outils flottantes) ------------------------------------------------
@@ -490,8 +489,9 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     if (!pairs.length || !d) return;
     const before = edgeStylesBefore(d, pairs);
     apply(styleEdges(pairs, patch));
-    record({ undo: before, redo: edgeStylesBefore(current() ?? d, pairs) });
-    for (const source of new Set(pairs.map((p) => p.source))) writeEdgeStyles(source);
+    const after = edgeStylesBefore(current() ?? d, pairs);
+    record({ undo: before, redo: after });
+    for (const op of after) if (op.t === 'edgeStyles') writeEdgeStyles(op.id, op.set);
   };
   const startLabel = (id: string) => {
     const { source, target } = edgeEnds(id);
@@ -606,7 +606,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
           </span>
         )}
         <SyncBadge sync={sync} />
-        <button onClick={refresh} disabled={sync.status === 'syncing' || sync.status === 'saving'} title="Relire depuis Notion">
+        <button onClick={() => void refresh({ full: true })} disabled={sync.status === 'syncing' || sync.status === 'saving'} title="Relire depuis Notion">
           ↻
         </button>
         <button onClick={() => window.api.openExternal(mindmap.url)} title="Ouvrir la page dans Notion">

@@ -94,23 +94,12 @@ export const styleEdges = (pairs: { source: string; target: string }[], patch: E
   }),
 });
 
-/** Styles de flèches d'un nœud tels qu'on peut les écrire dans Notion (sans les nœuds provisoires). */
-export function savedEdgeStyles(d: MindmapData | null, id: string): EdgeStyles {
-  const n = d?.nodes.find((x) => x.id === id);
-  const out: EdgeStyles = {};
-  for (const [k, s] of Object.entries(n?.edgeStyles ?? {})) if (!isTemp(k)) out[k] = s;
-  return out;
-}
-
 /** Le nœud provisoire `tempId` a été créé dans Notion : on le remplace par le vrai, partout. */
 export const replaceTemp = (tempId: string, real: MindmapNode): Patch => (d) => ({
   ...d,
   // Le style choisi à la création (ex. post-it) est écrit juste après : on le garde à l'écran en attendant.
   nodes: d.nodes.map((n) => (n.id === tempId ? { ...real, links: n.links, ...draftStyle(n) } : { ...n, links: n.links.map((l) => (l === tempId ? real.id : l)) })),
 });
-
-/** Liens d'un nœud tels qu'on peut les écrire dans Notion (sans les nœuds provisoires). */
-export const savedLinks = (d: MindmapData | null, id: string) => d?.nodes.find((n) => n.id === id)?.links.filter((l) => !isTemp(l)) ?? [];
 
 /** Position d'un nouvel enfant : à droite du parent, sous le plus bas de ses enfants déjà placés à sa droite. */
 export function childPosition(d: MindmapData, parent: MindmapNode, parentPos: { x: number; y: number }, parentWidth: number) {

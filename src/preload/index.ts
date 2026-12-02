@@ -10,16 +10,16 @@ const api: MindmapApi = {
   cachedMindmaps: () => ipcRenderer.invoke(CHANNELS.cachedMindmaps),
   listMindmaps: () => ipcRenderer.invoke(CHANNELS.listMindmaps),
   cachedMindmap: (id) => ipcRenderer.invoke(CHANNELS.cachedMindmap, id),
-  fetchMindmap: (id) => ipcRenderer.invoke(CHANNELS.fetchMindmap, id),
+  fetchMindmap: (id, full) => ipcRenderer.invoke(CHANNELS.fetchMindmap, id, full),
   openExternal: (url) => ipcRenderer.invoke(CHANNELS.openExternal, url),
   createNode: (input) => ipcRenderer.invoke(CHANNELS.createNode, input),
   renameNode: (id, name) => ipcRenderer.invoke(CHANNELS.renameNode, id, name),
   moveNodes: (positions) => ipcRenderer.invoke(CHANNELS.moveNodes, positions),
-  setLinks: (id, links) => ipcRenderer.invoke(CHANNELS.setLinks, id, links),
+  updateLinks: (id, add, remove) => ipcRenderer.invoke(CHANNELS.updateLinks, id, add, remove),
   trashNodes: (ids) => ipcRenderer.invoke(CHANNELS.trashNodes, ids),
   restoreNodes: (ids) => ipcRenderer.invoke(CHANNELS.restoreNodes, ids),
   styleNodes: (dataSourceId, patches) => ipcRenderer.invoke(CHANNELS.styleNodes, dataSourceId, patches),
-  setEdgeStyles: (dataSourceId, id, styles) => ipcRenderer.invoke(CHANNELS.setEdgeStyles, dataSourceId, id, styles),
+  patchEdgeStyles: (dsId, id, set) => ipcRenderer.invoke(CHANNELS.patchEdgeStyles, dsId, id, set),
   peekOpen: (url, bounds) => ipcRenderer.invoke(CHANNELS.peekOpen, url, bounds),
   peekBounds: (bounds) => ipcRenderer.invoke(CHANNELS.peekBounds, bounds),
   peekClose: () => ipcRenderer.invoke(CHANNELS.peekClose),
@@ -30,6 +30,13 @@ const api: MindmapApi = {
     const handler = (_e: unknown, state: PeekState) => listener(state);
     ipcRenderer.on(CHANNELS.peekState, handler);
     return () => ipcRenderer.removeListener(CHANNELS.peekState, handler);
+  },
+  updateReady: () => ipcRenderer.invoke(CHANNELS.updateReady),
+  installUpdate: () => ipcRenderer.invoke(CHANNELS.installUpdate),
+  onUpdateReady: (listener) => {
+    const handler = (_e: unknown, version: string) => listener(version);
+    ipcRenderer.on(CHANNELS.updateReadyEvent, handler);
+    return () => ipcRenderer.removeListener(CHANNELS.updateReadyEvent, handler);
   },
 };
 
