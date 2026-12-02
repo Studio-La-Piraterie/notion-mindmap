@@ -103,6 +103,17 @@ export type NewNodeInput = {
 /** Page trouvée par la recherche (création d'un raccourci). */
 export type PageHit = { id: string; title: string; icon: string | null; url: string };
 
+/** Endroit où créer une mindmap : une page, ou une base (id = sa data source) dont elle devient une ligne. */
+export type PlaceHit = PageHit & { kind: 'page' | 'database' };
+
+export type NewMindmapInput = {
+  /** Ignoré avec `inPlace` (la mindmap prend le titre de la page). */
+  name: string;
+  place: { kind: 'page' | 'database'; id: string };
+  /** Page seulement : ajouter la mindmap dans la page même, sans sous-page. */
+  inPlace?: boolean;
+};
+
 export type NodePosition = { id: string; x: number; y: number };
 
 /** Emplacement du panneau Notion dans la fenêtre (pixels CSS de l'interface). */
@@ -120,8 +131,10 @@ export interface MindmapApi {
   /** Liste depuis le cache local (instantané), null si jamais chargée. */
   cachedMindmaps(): Promise<Result<Cached<MindmapSummary[]>>>;
   listMindmaps(): Promise<Result<MindmapSummary[]>>;
-  /** Crée une mindmap (page + base « Nœuds ») sous la page `parentPageId`. */
-  createMindmap(name: string, parentPageId: string): Promise<Result<MindmapSummary>>;
+  /** Pages et bases où créer une mindmap (vide : les plus récentes) ; un lien Notion collé donne sa page ou sa base. */
+  searchPlaces(query: string): Promise<Result<PlaceHit[]>>;
+  /** Crée une mindmap : sous-page, nouvelle ligne d'une base, ou dans une page existante. */
+  createMindmap(input: NewMindmapInput): Promise<Result<MindmapSummary>>;
   /** Mindmap demandée par un lien « Ouvrir dans Mindmap » et pas encore ouverte, sinon null. */
   takeOpenRequest(): Promise<Result<MindmapSummary> | null>;
   /** Prévient qu'un lien « Ouvrir dans Mindmap » attend (lire avec takeOpenRequest). */

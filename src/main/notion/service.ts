@@ -11,7 +11,7 @@ import {
   type DataSourceObjectResponse,
   type PageObjectResponse,
 } from '@notionhq/client';
-import type { AppError, MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodePosition, PageHit, PageRef } from '@shared/types';
+import type { AppError, MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodePosition, PageHit, PageRef, PlaceHit } from '@shared/types';
 import { pageAppUrl, parsePageId } from '@shared/notion-ids';
 import { rateLimitedFetch } from './rate-limit';
 import { isMindmapSchema, type SchemaProperty } from './schema';
@@ -19,6 +19,7 @@ import { pageToNode, type RawPage } from './nodes';
 import { applyLinkDelta, edgeStylesProps, linksProps, MAX_LINKS, newNodeProps, nodeStyleProps, positionProps, titleProps } from './writes';
 import { planStyleSchema } from './style-schema';
 import { linksProperty, MINDMAP_ICON, newNodesProperties, NODES_DB_TITLE, OPEN_LINK_LABEL, openLinkUrl } from './new-mindmap';
+import { dataSourcePlace, titlePropertyName } from './places';
 import { mergeEdgeStyles, type ColorName, type EdgeStyleSet, type NodeStylePatch } from '@shared/styles';
 
 export function pageTitle(page: PageObjectResponse): string {
@@ -112,6 +113,47 @@ export class NotionService {
       .map(pageHit);
   }
 
+  /** Endroits où créer une mindmap : pages et bases visibles par la connexion ; un lien collé donne sa page ou sa base. */
+  async searchPlaces(query: string): Promise<PlaceHit[]> {
+    const q = query.trim();
+    const id = /^https?:\/\//i.test(q) || /^[0-9a-f-]{32,36}$/i.test(q) ? parsePageId(q) : null;
+    if (id) return this.placesById(id);
+    const res = await this.client.search({ ...(q ? { query: q } : {}), sort: { timestamp: 'last_edited_time', direction: 'descending' }, page_size: 50 });
+    const hits: PlaceHit[] = [];
+    for (const r of res.results) {
+      if (isFullPage(r) && isPageHit(r)) hits.push({ ...pageHit(r), kind: 'page' });
+      else if (isFullDataSource(r)) {
+        const place = dataSourcePlace(r);
+        if (place) hits.push(place);
+      }
+    }
+    return hits.slice(0, SEARCH_LIMIT);
+  }
+
+  /** Lien collé : une page, sinon une base (une entrée par data source). */
+  private async placesById(id: string): Promise<PlaceHit[]> {
+    try {
+      const page = await this.client.pages.retrieve({ page_id: id });
+      return isFullPage(page) && isPageHit(page) ? [{ ...pageHit(page), kind: 'page' }] : [];
+    } catch (e) {
+      if (!APIResponseError.isAPIResponseError(e)) throw e;
+    }
+    try {
+      const db = await this.client.databases.retrieve({ database_id: id });
+      if (!isFullDatabase(db)) return [];
+      const places: PlaceHit[] = [];
+      for (const ref of db.data_sources) {
+        const ds = await this.client.dataSources.retrieve({ data_source_id: ref.id });
+        const place = isFullDataSource(ds) ? dataSourcePlace(ds) : null;
+        if (place) places.push(place);
+      }
+      return places;
+    } catch (e) {
+      if (toAppError(e).code === 'not_found' || (APIResponseError.isAPIResponseError(e) && e.code === APIErrorCode.ValidationError)) return [];
+      throw e;
+    }
+  }
+
   /** Toutes les mindmaps visibles par la connexion : bases « Nœuds » reconnues + leur page conteneur. */
   async listMindmaps(): Promise<MindmapSummary[]> {
     const sources: DataSourceObjectResponse[] = [];
@@ -170,37 +212,75 @@ export class NotionService {
   }
 
   /**
-   * Crée une mindmap sous `parentPageId` : page conteneur (lien « Ouvrir dans Mindmap » + base « Nœuds » inline),
-   * relation Liens, puis un premier nœud au nom de la mindmap. En cas d'échec en cours de route, la page
-   * conteneur part à la corbeille (rien de cassé ne reste dans Notion).
+   * Crée une mindmap : page conteneur 🧠 au nom de la mindmap, sous une page ou comme nouvelle ligne d'une base
+   * (ses autres propriétés restent vides). En cas d'échec en cours de route, la page conteneur part à la corbeille
+   * (rien de cassé ne reste dans Notion).
    */
-  async createMindmap(name: string, parentPageId: string): Promise<MindmapSummary> {
+  async createMindmap(name: string, place: { kind: 'page' | 'database'; id: string }): Promise<MindmapSummary> {
+    let parent: object;
+    let titleProp = 'title';
+    if (place.kind === 'database') {
+      const target = await this.client.dataSources.retrieve({ data_source_id: place.id });
+      if (!isFullDataSource(target)) throw new Error('Réponse partielle pour la base choisie');
+      titleProp = titlePropertyName(target.properties) ?? 'title';
+      parent = { type: 'data_source_id', data_source_id: place.id };
+    } else {
+      parent = { type: 'page_id', page_id: place.id };
+    }
     const page = await this.client.pages.create({
-      parent: { type: 'page_id', page_id: parentPageId },
+      parent: parent as never,
       icon: { type: 'emoji', emoji: MINDMAP_ICON as never },
-      properties: { title: { title: [text(name)] } } as never,
+      properties: { [titleProp]: { title: [text(name)] } } as never,
     });
+    if (!isFullPage(page)) throw new Error('Réponse partielle à la création de la page de la mindmap');
     try {
-      await this.client.blocks.children.append({
-        block_id: page.id,
-        children: [{ type: 'paragraph', paragraph: { rich_text: [text(OPEN_LINK_LABEL, openLinkUrl(page.id))] } }] as never,
-      });
-      const db = await this.client.databases.create({
-        parent: { type: 'page_id', page_id: page.id },
-        is_inline: true,
-        title: [text(NODES_DB_TITLE)] as never,
-        initial_data_source: { properties: newNodesProperties() as never },
-      });
-      if (!isFullDatabase(db) || !db.data_sources[0]) throw new Error('Réponse partielle à la création de la base « Nœuds »');
-      const dsId = db.data_sources[0].id;
-      const ds = await this.client.dataSources.update({ data_source_id: dsId, properties: linksProperty(dsId) as never });
-      if (!isFullPage(page) || !isFullDataSource(ds)) throw new Error('Réponse partielle à la création de la mindmap');
-      await this.createNode({ dataSourceId: dsId, name, x: 0, y: 0 });
-      return mindmapSummary(page, ds, db.id);
+      return await this.fillMindmap(page, name, []);
     } catch (e) {
       await this.client.pages.update({ page_id: page.id, in_trash: true }).catch(() => undefined);
       throw e;
     }
+  }
+
+  /**
+   * Ajoute une mindmap dans une page existante (sans sous-page), par exemple une ligne d'une base : lien et base
+   * « Nœuds » à la fin de la page, premier nœud au titre de la page. En cas d'échec, seuls les blocs ajoutés sont retirés.
+   */
+  async addMindmapToPage(pageId: string): Promise<MindmapSummary> {
+    const page = await this.client.pages.retrieve({ page_id: pageId });
+    if (!isFullPage(page) || page.in_trash) throw new Error('Page introuvable ou à la corbeille.');
+    if (await this.findMindmap(page.id)) throw new Error('Cette page contient déjà une mindmap : ouvre-la depuis la liste.');
+    const added: string[] = [];
+    try {
+      return await this.fillMindmap(page, pageTitle(page), added);
+    } catch (e) {
+      for (const id of added.reverse()) await this.client.blocks.delete({ block_id: id }).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  /**
+   * Contenu d'une page conteneur : lien « Ouvrir dans Mindmap », base « Nœuds » inline, relation Liens,
+   * premier nœud. Les blocs ajoutés sont notés dans `added` (pour pouvoir les retirer en cas d'échec).
+   */
+  private async fillMindmap(page: PageObjectResponse, firstNode: string, added: string[]): Promise<MindmapSummary> {
+    const link = await this.client.blocks.children.append({
+      block_id: page.id,
+      children: [{ type: 'paragraph', paragraph: { rich_text: [text(OPEN_LINK_LABEL, openLinkUrl(page.id))] } }] as never,
+    });
+    added.push(...link.results.map((b) => b.id));
+    const db = await this.client.databases.create({
+      parent: { type: 'page_id', page_id: page.id },
+      is_inline: true,
+      title: [text(NODES_DB_TITLE)] as never,
+      initial_data_source: { properties: newNodesProperties() as never },
+    });
+    added.push(db.id);
+    if (!isFullDatabase(db) || !db.data_sources[0]) throw new Error('Réponse partielle à la création de la base « Nœuds »');
+    const dsId = db.data_sources[0].id;
+    const ds = await this.client.dataSources.update({ data_source_id: dsId, properties: linksProperty(dsId) as never });
+    if (!isFullDataSource(ds)) throw new Error('Réponse partielle à la création de la mindmap');
+    await this.createNode({ dataSourceId: dsId, name: firstNode.slice(0, 2000), x: 0, y: 0 });
+    return mindmapSummary(page, ds, db.id);
   }
 
   // --- Écriture (étape 3) ---------------------------------------------------------------

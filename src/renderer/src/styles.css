@@ -210,3 +210,5 @@ button.tb-item.active { background: color-mix(in srgb, var(--accent) 12%, transp
 .new-mindmap .hint { margin: 0; }
 label.check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
 label.check input { margin-top: 3px; }
+.picker input[type='checkbox'] { width: auto; padding: 0; }
+.new-mindmap label.check { font-weight: 400; margin-top: 2px; }

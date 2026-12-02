@@ -6,6 +6,7 @@ export const CHANNELS = {
   cachedMindmaps: 'mindmaps:cached',
   listMindmaps: 'mindmaps:list',
   createMindmap: 'mindmaps:create',
+  searchPlaces: 'mindmaps:search-places',
   takeOpenRequest: 'mindmaps:take-open-request',
   /** Événement main → interface : un lien « Ouvrir dans Mindmap » a été cliqué. */
   openRequestEvent: 'mindmaps:open-request',

@@ -1,6 +1,6 @@
 // Canaux IPC entre l'interface et le processus principal. Tout renvoie un Result (jamais d'exception).
 import { ipcMain } from 'electron';
-import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodeKind, NodePosition, PageHit, Result, SaveSettingsInput, SettingsState } from '@shared/types';
+import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodeKind, NodePosition, PageHit, PlaceHit, Result, SaveSettingsInput, SettingsState } from '@shared/types';
 import { parsePageId } from '@shared/notion-ids';
 import { CHANNELS } from '@shared/channels';
 import { settings } from './settings';
@@ -106,11 +106,16 @@ function cacheSummary(m: MindmapSummary) {
   cache.setList([m, ...list.filter((x) => x.dataSourceId !== m.dataSourceId)]);
 }
 
-async function createMindmap(name: unknown, parentPageId: unknown): Promise<Result<MindmapSummary>> {
-  const n = cleanMindmapName(name);
-  if (!n) return fail('invalid_input', 'Donne un nom à la mindmap (200 caractères au plus).');
-  if (!isId(parentPageId)) return fail('invalid_input', 'Choisis la page où créer la mindmap.');
-  const r = await withToken((api) => api.createMindmap(n, parentPageId));
+async function createMindmap(input: unknown): Promise<Result<MindmapSummary>> {
+  const i = input as { name?: unknown; place?: { kind?: unknown; id?: unknown }; inPlace?: unknown } | null;
+  const place = i?.place;
+  if (!place || (place.kind !== 'page' && place.kind !== 'database') || !isId(place.id)) return fail('invalid_input', 'Choisis la page ou la base où créer la mindmap.');
+  const inPlace = i.inPlace === true;
+  if (inPlace && place.kind !== 'page') return fail('invalid_input', 'Seule une page peut recevoir la mindmap directement.');
+  const n = inPlace ? '' : cleanMindmapName(i.name);
+  if (n === null) return fail('invalid_input', 'Donne un nom à la mindmap (200 caractères au plus).');
+  const target = { kind: place.kind as 'page' | 'database', id: place.id };
+  const r = await withToken((api) => (inPlace ? api.addMindmapToPage(target.id) : api.createMindmap(n, target)));
   if (r.ok) {
     created.set(r.data.dataSourceId, { summary: r.data, at: Date.now() });
     cacheSummary(r.data);
@@ -269,7 +274,11 @@ function registerEditing() {
 export function registerIpc(opts: { onBackgroundChange: (on: boolean) => void; takeOpenRequest: () => Result<MindmapSummary> | null }) {
   onBackgroundChange = opts.onBackgroundChange;
   registerEditing();
-  ipcMain.handle(CHANNELS.createMindmap, (_e, name: unknown, parent: unknown) => createMindmap(name, parent));
+  ipcMain.handle(CHANNELS.createMindmap, (_e, input: unknown) => createMindmap(input));
+  ipcMain.handle(CHANNELS.searchPlaces, async (_e, query: unknown): Promise<Result<PlaceHit[]>> => {
+    if (typeof query !== 'string' || query.length > 2000) return fail('invalid_input', 'Recherche invalide.');
+    return withToken((api) => api.searchPlaces(query));
+  });
   ipcMain.handle(CHANNELS.takeOpenRequest, () => opts.takeOpenRequest());
   ipcMain.handle(CHANNELS.getSettings, async (): Promise<Result<SettingsState>> => ({ ok: true, data: await state() }));
   ipcMain.handle(CHANNELS.saveSettings, (_e, input: SaveSettingsInput) => saveSettings(input ?? {}));

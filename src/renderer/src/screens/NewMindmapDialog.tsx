@@ -1,6 +1,7 @@
-// Fenêtre « Nouvelle mindmap » : un nom et la page Notion où la créer (page racine par défaut).
+// Fenêtre « Nouvelle mindmap » : un nom et l'endroit où la créer — sous une page (page racine par défaut),
+// comme nouvelle ligne d'une base, ou directement dans une page existante.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { AppError, MindmapSummary, PageHit, PageRef } from '@shared/types';
+import type { AppError, MindmapSummary, PageRef, PlaceHit } from '@shared/types';
 
 const DEBOUNCE_MS = 250;
 
@@ -11,12 +12,25 @@ type Props = {
   onClose: () => void;
 };
 
+/** Ce que l'app va faire, en une phrase. */
+export function creationSummary(name: string, place: PlaceHit, inPlace: boolean): string {
+  const n = name.trim() || 'Nom';
+  if (place.kind === 'database') {
+    return `L’app ajoute la ligne « ${n} » à la base « ${place.title} » (ses autres propriétés restent à remplir dans Notion), avec la base « Nœuds » et un lien « Ouvrir dans Mindmap » dans sa page.`;
+  }
+  if (inPlace) {
+    return `L’app ajoute à la fin de la page « ${place.title} » un lien « Ouvrir dans Mindmap » et la base « Nœuds ». La mindmap prend le titre de la page.`;
+  }
+  return `L’app crée la sous-page « ${n} » avec la base « Nœuds » et un lien « Ouvrir dans Mindmap ».`;
+}
+
 export function NewMindmapDialog({ rootPage, onCreated, onAuthError, onClose }: Props) {
   const [name, setName] = useState('');
-  const [place, setPlace] = useState<PageHit | null>(rootPage ? { ...rootPage, icon: null } : null);
+  const [place, setPlace] = useState<PlaceHit | null>(rootPage ? { ...rootPage, icon: null, kind: 'page' } : null);
+  const [inPlace, setInPlace] = useState(false);
   const [choosing, setChoosing] = useState(!rootPage);
   const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<PageHit[] | null>(null);
+  const [hits, setHits] = useState<PlaceHit[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,12 +38,12 @@ export function NewMindmapDialog({ rootPage, onCreated, onAuthError, onClose }: 
 
   useEffect(() => nameInput.current?.focus(), []);
 
-  // Recherche de l'endroit (pages partagées avec la connexion), après une courte pause de frappe.
+  // Recherche de l'endroit (pages et bases partagées avec la connexion), après une courte pause de frappe.
   useEffect(() => {
     if (!choosing) return;
     let stale = false;
     const timer = setTimeout(async () => {
-      const r = await window.api.searchPages(query);
+      const r = await window.api.searchPlaces(query);
       if (stale) return;
       if (r.ok) {
         setHits(r.data);
@@ -42,19 +56,22 @@ export function NewMindmapDialog({ rootPage, onCreated, onAuthError, onClose }: 
     };
   }, [query, choosing]);
 
-  const pick = (h: PageHit) => {
+  const direct = inPlace && place?.kind === 'page';
+
+  const pick = (h: PlaceHit) => {
     setPlace(h);
     setChoosing(false);
     setQuery('');
+    if (h.kind !== 'page') setInPlace(false);
     nameInput.current?.focus();
   };
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
-    if (!name.trim() || !place || busy) return;
+    if ((!direct && !name.trim()) || !place || busy) return;
     setBusy(true);
     setError(null);
-    const r = await window.api.createMindmap(name, place.id);
+    const r = await window.api.createMindmap({ name, place: { kind: place.kind, id: place.id }, inPlace: direct });
     setBusy(false);
     if (r.ok) return onCreated(r.data);
     if (r.error.code === 'unauthorized' || r.error.code === 'no_token') return onAuthError(r.error);
@@ -74,14 +91,19 @@ export function NewMindmapDialog({ rootPage, onCreated, onAuthError, onClose }: 
       <form className="picker new-mindmap" role="dialog" aria-label="Nouvelle mindmap" onSubmit={submit}>
         <div className="picker-title">Nouvelle mindmap</div>
 
-        <label htmlFor="new-mindmap-name">Nom</label>
-        <input id="new-mindmap-name" ref={nameInput} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder="Ex. Projet X" disabled={busy} />
+        {!direct && (
+          <>
+            <label htmlFor="new-mindmap-name">Nom</label>
+            <input id="new-mindmap-name" ref={nameInput} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder="Ex. Projet X" disabled={busy} />
+          </>
+        )}
 
-        <label>Dans la page</label>
+        <label>Dans</label>
         {place && !choosing ? (
           <div className="row">
             <span className="place" title={place.url}>
-              {place.icon ?? '📄'} {place.title}
+              {place.icon ?? (place.kind === 'database' ? '🗃️' : '📄')} {place.title}
+              {place.kind === 'database' && <span className="muted"> — base : nouvelle ligne</span>}
             </span>
             <span className="spacer" />
             <button type="button" onClick={() => setChoosing(true)} disabled={busy}>
@@ -93,30 +115,36 @@ export function NewMindmapDialog({ rootPage, onCreated, onAuthError, onClose }: 
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Chercher une page Notion, ou coller son lien…"
-              aria-label="Chercher la page où créer la mindmap"
+              placeholder="Chercher une page ou une base Notion, ou coller son lien…"
+              aria-label="Chercher la page ou la base où créer la mindmap"
               autoFocus={!!place}
             />
             <ul className="picker-list">
               {hits?.map((h) => (
-                <li key={h.id}>
+                <li key={h.kind + h.id}>
                   <button type="button" onClick={() => pick(h)} title={h.url} className={h.id === place?.id ? 'active' : undefined}>
-                    <span className="picker-icon">{h.icon ?? '📄'}</span>
+                    <span className="picker-icon">{h.icon ?? (h.kind === 'database' ? '🗃️' : '📄')}</span>
                     <span className="picker-name">{h.title}</span>
+                    {h.kind === 'database' && <span className="muted">base</span>}
                   </button>
                 </li>
               ))}
               {hits === null && !searchError && <li className="muted picker-empty">Recherche…</li>}
-              {hits?.length === 0 && <li className="muted picker-empty">Aucune page trouvée.</li>}
+              {hits?.length === 0 && <li className="muted picker-empty">Aucune page ni base trouvée.</li>}
               {searchError && <li className="sync-error picker-empty">{searchError}</li>}
             </ul>
-            <p className="hint">Seules les pages partagées avec la connexion Notion sont proposées (la page racine et ses sous-pages).</p>
+            <p className="hint">Seules les pages et bases partagées avec la connexion Notion sont proposées. Une base : la mindmap en devient une ligne.</p>
           </>
         )}
 
-        <p className="hint">
-          L’app crée une sous-page « {name.trim() || 'Nom'} » avec la base « Nœuds » et un lien « Ouvrir dans Mindmap ».
-        </p>
+        {place?.kind === 'page' && !choosing && (
+          <label className="check">
+            <input type="checkbox" checked={inPlace} onChange={(e) => setInPlace(e.target.checked)} disabled={busy} />
+            Directement dans cette page (sans sous-page) — par exemple une ligne de base existante
+          </label>
+        )}
+
+        {place && <p className="hint">{creationSummary(name, place, direct)}</p>}
         {error && <div className="alert error">{error}</div>}
 
         <div className="row">
@@ -124,7 +152,7 @@ export function NewMindmapDialog({ rootPage, onCreated, onAuthError, onClose }: 
           <button type="button" onClick={onClose} disabled={busy}>
             Annuler
           </button>
-          <button type="submit" className="primary" disabled={!name.trim() || !place || busy}>
+          <button type="submit" className="primary" disabled={(!direct && !name.trim()) || !place || busy}>
             {busy ? 'Création…' : 'Créer'}
           </button>
         </div>
