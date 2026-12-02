@@ -8,10 +8,24 @@ export const PROP = {
   x: 'X',
   y: 'Y',
   color: 'Couleur',
+  // Étape 5 : ajoutées automatiquement à la base au premier changement de style.
+  shape: 'Forme',
+  width: 'Largeur',
+  height: 'Hauteur',
+  fontSize: 'Taille du texte',
+  edgeStyles: 'Style des liens',
 } as const;
 
+/** Valeurs du select Type. */
+export const KIND_LABELS = { page: 'Page', shortcut: 'Raccourci', text: 'Texte' } as const;
+
 /** Forme minimale d'une propriété de schéma renvoyée par l'API (data source). */
-export type SchemaProperty = { type: string; relation?: { data_source_id?: string } };
+export type SchemaProperty = {
+  type: string;
+  relation?: { data_source_id?: string };
+  select?: { options?: SelectOption[] };
+};
+export type SelectOption = { id?: string; name: string; color?: string };
 
 /**
  * Une data source est une base « Nœuds » de mindmap si elle a X et Y (nombre), Type (select)

@@ -15,7 +15,9 @@ import { pageAppUrl } from '@shared/notion-ids';
 import { rateLimitedFetch } from './rate-limit';
 import { isMindmapSchema, type SchemaProperty } from './schema';
 import { pageToNode, type RawPage } from './nodes';
-import { linksProps, newNodeProps, positionProps, titleProps, withLink } from './writes';
+import { edgeStylesProps, linksProps, newNodeProps, nodeStyleProps, positionProps, titleProps, withLink } from './writes';
+import { planStyleSchema } from './style-schema';
+import type { ColorName, EdgeStyles, NodeStylePatch } from '@shared/styles';
 
 export function pageTitle(page: PageObjectResponse): string {
   for (const prop of Object.values(page.properties)) {
@@ -28,6 +30,8 @@ const pageIcon = (page: PageObjectResponse) => (page.icon?.type === 'emoji' ? pa
 
 export class NotionService {
   private readonly client: Client;
+  /** Propriétés de style vérifiées (et ajoutées si besoin) une fois par base et par session. */
+  private readonly styleSchemas = new Map<string, Promise<Record<ColorName, string>>>();
 
   constructor(token: string) {
     this.client = new Client({ auth: token, fetch: rateLimitedFetch() });
@@ -95,9 +99,11 @@ export class NotionService {
 
   /** Crée la page du nœud dans la base, puis l'ajoute aux liens du parent s'il y en a un. */
   async createNode(input: NewNodeInput): Promise<MindmapNode> {
+    const kind = input.kind ?? 'page';
+    if (kind === 'text') await this.styleSchema(input.dataSourceId); // option « Texte » du select Type
     const page = await this.client.pages.create({
       parent: { type: 'data_source_id', data_source_id: input.dataSourceId },
-      properties: newNodeProps(input.name, input.x, input.y) as never,
+      properties: newNodeProps(input.name, input.x, input.y, kind) as never,
     });
     if (!isFullPage(page)) throw new Error('Réponse partielle à la création du nœud');
     if (input.parent) await this.setLinks(input.parent.id, withLink(input.parent.links, page.id));
@@ -118,6 +124,55 @@ export class NotionService {
   /** Remplace la liste des enfants d'un nœud (relation Liens). */
   async setLinks(pageId: string, links: string[]): Promise<void> {
     await this.client.pages.update({ page_id: pageId, properties: linksProps(links) as never });
+  }
+
+  // --- Styles (étape 5) -----------------------------------------------------------------
+
+  /** Une requête par nœud ; ajoute d'abord à la base les propriétés de style qui manquent. */
+  async styleNodes(dataSourceId: string, patches: NodeStylePatch[]): Promise<void> {
+    await this.withStyleSchema(dataSourceId, async (colors) => {
+      for (const p of patches) {
+        const properties = nodeStyleProps(p, colors);
+        if (Object.keys(properties).length) await this.client.pages.update({ page_id: p.id, properties: properties as never });
+      }
+    });
+  }
+
+  async setEdgeStyles(dataSourceId: string, pageId: string, styles: EdgeStyles): Promise<void> {
+    await this.withStyleSchema(dataSourceId, () => this.client.pages.update({ page_id: pageId, properties: edgeStylesProps(styles) as never }).then(() => undefined));
+  }
+
+  private async withStyleSchema(dataSourceId: string, fn: (colors: Record<ColorName, string>) => Promise<void>) {
+    const colors = await this.styleSchema(dataSourceId);
+    try {
+      await fn(colors);
+    } catch (e) {
+      // Propriété supprimée ou renommée dans Notion entre-temps : on revérifiera la base au prochain essai.
+      if (APIResponseError.isAPIResponseError(e) && e.code === APIErrorCode.ValidationError) this.styleSchemas.delete(dataSourceId);
+      throw e;
+    }
+  }
+
+  private styleSchema(dataSourceId: string): Promise<Record<ColorName, string>> {
+    let p = this.styleSchemas.get(dataSourceId);
+    if (!p) {
+      p = this.ensureStyleSchema(dataSourceId);
+      this.styleSchemas.set(dataSourceId, p);
+      p.catch(() => this.styleSchemas.delete(dataSourceId));
+    }
+    return p;
+  }
+
+  private async ensureStyleSchema(dataSourceId: string): Promise<Record<ColorName, string>> {
+    const ds = await this.client.dataSources.retrieve({ data_source_id: dataSourceId });
+    if (!isFullDataSource(ds)) throw new Error('Réponse partielle pour la base de la mindmap');
+    const plan = planStyleSchema(ds.properties as Record<string, SchemaProperty>);
+    if (plan.conflicts.length) {
+      const names = plan.conflicts.map((n) => `« ${n} »`).join(', ');
+      throw new Error(`La base de la mindmap a déjà ${names} avec un autre type de propriété : renomme ou supprime ${plan.conflicts.length > 1 ? 'ces propriétés' : 'cette propriété'} dans Notion.`);
+    }
+    if (plan.update) await this.client.dataSources.update({ data_source_id: dataSourceId, properties: plan.update as never });
+    return plan.colorOptions;
   }
 
   /** Supprimer = mettre à la corbeille Notion : réversible, les liens réapparaissent à la restauration. */

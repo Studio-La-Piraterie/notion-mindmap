@@ -1,59 +1,95 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
-import { Handle, Position, useConnection, type NodeProps } from '@xyflow/react';
+import { createContext, useContext, useEffect, useRef, type CSSProperties } from 'react';
+import { Handle, NodeResizer, Position, useConnection, type NodeProps, type ResizeParams } from '@xyflow/react';
+import { DEFAULT_FONT_SIZE, DEFAULT_TEXT_FONT_SIZE, type NodeShape } from '@shared/styles';
 import type { MindFlowNode } from './flow';
+import { DEFAULT_STICKY, PALETTE } from './palette';
 
-// Couleurs des options de select Notion (thème clair).
-const COLORS: Record<string, { bg: string; border: string }> = {
-  gray: { bg: '#f1f1ef', border: '#9b9a97' },
-  brown: { bg: '#f4eeee', border: '#937264' },
-  orange: { bg: '#fbecdd', border: '#d9730d' },
-  yellow: { bg: '#fbf3db', border: '#dfab01' },
-  green: { bg: '#edf3ec', border: '#0f7b6c' },
-  blue: { bg: '#e7f3f8', border: '#0b6e99' },
-  purple: { bg: '#f6f3f9', border: '#6940a5' },
-  pink: { bg: '#faf1f5', border: '#ad1a72' },
-  red: { bg: '#fdebec', border: '#e03e3e' },
-};
-
-/** Actions de l'éditeur accessibles depuis un nœud (saisie du nom). */
+/** Actions de l'éditeur accessibles depuis un nœud (saisie du nom, redimensionnement). */
 export type NodeEditor = {
   /** Valide le nom saisi (création ou renommage) ; `next: 'child'` enchaîne sur un nouvel enfant (Tab). */
   commitName(id: string, name: string, next?: 'child'): void;
   /** Abandonne la saisie (un nœud jamais créé disparaît). */
   cancelEdit(id: string): void;
+  resizeStart(): void;
+  resizeEnd(id: string, box: ResizeParams): void;
 };
 export const NodeEditorContext = createContext<NodeEditor | null>(null);
 
-export function MindNode({ data, selected }: NodeProps<MindFlowNode>) {
+/** Formes dessinées en SVG (les autres le sont en CSS) : points en % de la boîte. */
+export const POLYGONS: Partial<Record<NodeShape, [number, number][]>> = {
+  diamond: [[50, 0], [100, 50], [50, 100], [0, 50]],
+  hexagon: [[22, 0], [78, 0], [100, 50], [78, 100], [22, 100], [0, 50]],
+};
+
+export function MindNode({ data, selected, width }: NodeProps<MindFlowNode>) {
   const editor = useContext(NodeEditorContext);
   const connecting = useConnection((c) => c.inProgress);
   const n = data.node;
-  const c = n.color ? COLORS[n.color] : undefined;
+  const text = n.kind === 'text';
+  const shape: NodeShape = text ? 'rectangle' : (n.shape ?? 'rounded');
   const shortcut = n.kind === 'shortcut';
-  const classes = ['mind-node', shortcut && 'shortcut', selected && 'selected', data.pending && 'pending', data.open && 'open', connecting && 'connecting'];
+  const polygon = POLYGONS[shape];
+  const swatch = n.color ? PALETTE[n.color] : null;
+
+  const style: CSSProperties & Record<string, string | number> = {
+    fontSize: n.fontSize ?? (text ? DEFAULT_TEXT_FONT_SIZE : DEFAULT_FONT_SIZE),
+  };
+  if (text) {
+    if (swatch) style.color = swatch.text;
+  } else if (shape === 'sticky') {
+    style['--node-bg'] = swatch ? swatch.sticky : DEFAULT_STICKY;
+  } else if (swatch) {
+    style['--node-bg'] = swatch.bg;
+    style['--node-border'] = swatch.stroke;
+  }
+
+  const classes = [
+    'mind-node',
+    `shape-${shape}`,
+    text && 'text-node',
+    polygon && 'polygon',
+    width && 'sized',
+    shortcut && 'shortcut',
+    selected && 'selected',
+    data.pending && 'pending',
+    data.open && 'open',
+    connecting && 'connecting',
+  ];
   return (
-    <div
-      className={classes.filter(Boolean).join(' ')}
-      style={c ? { background: c.bg, borderColor: c.border } : undefined}
-      title={data.editing ? undefined : shortcut && n.target ? `Raccourci vers ${n.target}` : n.name}
-    >
+    <div className={classes.filter(Boolean).join(' ')} style={style} title={data.editing ? undefined : shortcut && n.target ? `Raccourci vers ${n.target}` : n.name}>
+      <NodeResizer
+        isVisible={!!selected && !data.pending && !data.editing}
+        minWidth={text ? 30 : 60}
+        minHeight={text ? 20 : 32}
+        lineClassName="mind-resize-line"
+        handleClassName="mind-resize-handle"
+        onResizeStart={() => editor?.resizeStart()}
+        onResizeEnd={(_, box) => editor?.resizeEnd(n.id, box)}
+      />
+      {polygon && (
+        <svg className="mind-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+          <polygon points={polygon.map((p) => p.join(',')).join(' ')} vectorEffect="non-scaling-stroke" />
+        </svg>
+      )}
       {/* Cible : tout le nœud, actif seulement pendant qu'on tire une flèche. Source : le point à droite. */}
       <Handle type="target" position={Position.Left} className="drop-handle" isConnectableStart={false} />
       <Handle type="source" position={Position.Right} className="link-handle" title="Tirer pour relier à un autre nœud" />
-      {n.icon && <span className="mind-icon">{n.icon}</span>}
-      {data.editing && editor ? (
-        <NameInput initial={n.name} onCommit={(v, next) => editor.commitName(n.id, v, next)} onCancel={() => editor.cancelEdit(n.id)} />
-      ) : (
-        <span className="mind-name">{n.name || <i className="muted">Sans titre</i>}</span>
-      )}
-      {shortcut && <span className="mind-shortcut">↗</span>}
+      <div className="mind-content">
+        {n.icon && !text && <span className="mind-icon">{n.icon}</span>}
+        {data.editing && editor ? (
+          <NameInput initial={n.name} text={text} onCommit={(v, next) => editor.commitName(n.id, v, next)} onCancel={() => editor.cancelEdit(n.id)} />
+        ) : (
+          <span className="mind-name">{n.name || <i className="muted">{text ? 'Texte' : 'Sans titre'}</i>}</span>
+        )}
+        {shortcut && <span className="mind-shortcut">↗</span>}
+      </div>
     </div>
   );
 }
 
-type NameInputProps = { initial: string; onCommit: (v: string, next?: 'child') => void; onCancel: () => void };
+type NameInputProps = { initial: string; text: boolean; onCommit: (v: string, next?: 'child') => void; onCancel: () => void };
 
-function NameInput({ initial, onCommit, onCancel }: NameInputProps) {
+function NameInput({ initial, text, onCommit, onCancel }: NameInputProps) {
   const done = useRef(false);
   const ref = useRef<HTMLInputElement>(null);
   // React Flow garde un nouveau nœud invisible tant qu'il n'est pas mesuré : autoFocus échoue, on réessaie quelques images.
@@ -80,8 +116,8 @@ function NameInput({ initial, onCommit, onCancel }: NameInputProps) {
       ref={ref}
       className="mind-input nodrag nopan"
       defaultValue={initial}
-      placeholder="Nom du nœud"
-      aria-label="Nom du nœud"
+      placeholder={text ? 'Texte' : 'Nom du nœud'}
+      aria-label={text ? 'Texte' : 'Nom du nœud'}
       maxLength={2000}
       onKeyDown={(e) => {
         e.stopPropagation();
@@ -89,7 +125,7 @@ function NameInput({ initial, onCommit, onCancel }: NameInputProps) {
         if (e.key === 'Enter') finish(() => onCommit(value));
         else if (e.key === 'Tab') {
           e.preventDefault();
-          finish(() => onCommit(value, 'child'));
+          finish(() => onCommit(value, text ? undefined : 'child'));
         } else if (e.key === 'Escape') finish(onCancel);
       }}
       onBlur={(e) => finish(() => onCommit(e.currentTarget.value))}

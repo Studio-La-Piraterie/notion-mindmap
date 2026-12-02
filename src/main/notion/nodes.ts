@@ -1,7 +1,8 @@
 // Conversion d'une ligne de la base « Nœuds » (page Notion) en MindmapNode.
 import type { MindmapNode } from '@shared/types';
 import { pageAppUrl } from '@shared/notion-ids';
-import { PROP } from './schema';
+import { isBoxSize, isColor, isFontSize, parseEdgeStyles, shapeFromLabel } from '@shared/styles';
+import { KIND_LABELS, PROP } from './schema';
 
 /** Forme minimale d'une page renvoyée par dataSources.query (propriétés lues de façon défensive). */
 export type RawPage = {
@@ -15,6 +16,7 @@ type AnyProp = {
   id?: string;
   type?: string;
   title?: { plain_text: string }[];
+  rich_text?: { plain_text: string }[];
   select?: { name: string; color?: string } | null;
   url?: string | null;
   number?: number | null;
@@ -38,16 +40,29 @@ export function pageToNode(page: RawPage): ParsedNode {
   const target = prop(page, PROP.target);
   const links = prop(page, PROP.links);
   const colorName = color?.type === 'select' ? (color.select?.color ?? null) : null;
+  const shape = prop(page, PROP.shape);
+  const styles = prop(page, PROP.edgeStyles);
+  const kindName = type?.type === 'select' ? type.select?.name : undefined;
+  const sized = (p?: AnyProp) => {
+    const v = num(p);
+    return isBoxSize(v) ? Math.round(v) : null;
+  };
+  const fontSize = num(prop(page, PROP.fontSize));
 
   return {
     node: {
       id: page.id,
       name: title?.title?.map((t) => t.plain_text).join('') ?? '',
-      kind: type?.type === 'select' && type.select?.name === 'Raccourci' ? 'shortcut' : 'page',
+      kind: kindName === KIND_LABELS.shortcut ? 'shortcut' : kindName === KIND_LABELS.text ? 'text' : 'page',
       target: target?.type === 'url' ? (target.url ?? null) : null,
       x: num(prop(page, PROP.x)),
       y: num(prop(page, PROP.y)),
-      color: colorName && colorName !== 'default' ? colorName : null,
+      color: isColor(colorName) ? colorName : null,
+      shape: shape?.type === 'select' ? shapeFromLabel(shape.select?.name) : null,
+      width: sized(prop(page, PROP.width)),
+      height: sized(prop(page, PROP.height)),
+      fontSize: isFontSize(fontSize) ? fontSize : null,
+      edgeStyles: styles?.type === 'rich_text' ? parseEdgeStyles((styles.rich_text ?? []).map((t) => t.plain_text).join('')) : {},
       links: links?.type === 'relation' ? (links.relation ?? []).map((r) => r.id) : [],
       icon: page.icon?.type === 'emoji' ? (page.icon.emoji ?? null) : null,
       url: pageAppUrl(page.id),

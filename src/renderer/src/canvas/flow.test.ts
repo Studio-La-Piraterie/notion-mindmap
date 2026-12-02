@@ -55,6 +55,19 @@ describe('mergeNodes / mergeEdges', () => {
     const next = mergeNodes(toFlow([n('real', 0, 0)]).nodes, prev, new Map([['tmp-1', 'real']]));
     expect(next[0].measured).toEqual({ width: 80, height: 36 });
   });
+  it('applique la taille fixée et le style des flèches', () => {
+    const a = { ...n('a', 0, 0, ['b']), width: 200, height: 80, edgeStyles: { b: { color: 'red' as const, dir: 'both' as const, head: 'open' as const } } };
+    const g = toFlow([a, n('b', 300, 0)]);
+    expect(g.nodes[0]).toMatchObject({ width: 200, height: 80 });
+    expect(g.nodes[1].width).toBeUndefined();
+    expect(g.edges[0].markerEnd).toMatchObject({ type: 'arrow', color: '#e03e3e' });
+    expect(g.edges[0].markerStart).toMatchObject({ type: 'arrow' });
+  });
+  it("flèche par défaut : pointe pleine vers l'enfant, rien au départ", () => {
+    const g = toFlow([n('a', 0, 0, ['b']), n('b', 1, 1)]);
+    expect(g.edges[0].markerEnd).toMatchObject({ type: 'arrowclosed' });
+    expect(g.edges[0].markerStart).toBeUndefined();
+  });
   it('garde la sélection des flèches', () => {
     const g = toFlow([n('a', 0, 0, ['b']), n('b', 1, 1)]);
     const prev = g.edges.map((e) => ({ ...e, selected: true }));

@@ -8,6 +8,7 @@ import { cache } from './cache';
 import { NotionService, toAppError } from './notion/service';
 import { openLink } from './open-link';
 import { MAX_LINKS, MAX_NAME } from './notion/writes';
+import { canonicalId, cleanEdgeStyles, isBoxSize, isColor, isFontSize, isShape, type NodeStylePatch } from '@shared/styles';
 
 let service: { token: string; api: NotionService } | null = null;
 function notion(token: string): NotionService {
@@ -96,6 +97,7 @@ async function createNode(input: unknown): Promise<Result<MindmapNode>> {
   const parent = i.parent as { id?: unknown; links?: unknown } | null | undefined;
   if (parent != null && !isId(parent.id)) return badInput('parent invalide');
   if (parent != null && !isIdList(parent.links, MAX_LINKS - 1)) return tooManyLinks();
+  if (i.kind !== undefined && i.kind !== 'page' && i.kind !== 'text') return badInput('type de nœud invalide');
   return withToken((api) =>
     api.createNode({
       dataSourceId: i.dataSourceId as string,
@@ -103,11 +105,33 @@ async function createNode(input: unknown): Promise<Result<MindmapNode>> {
       x: i.x as number,
       y: i.y as number,
       parent: parent ? { id: parent.id as string, links: parent.links as string[] } : null,
+      kind: i.kind as 'page' | 'text' | undefined,
     }),
   );
 }
 
+/** Patch de style valide : chaque champ présent a une valeur permise (null = défaut). */
+function isStylePatch(v: unknown): v is NodeStylePatch {
+  const p = v as Record<string, unknown> | null;
+  if (!p || !isId(p.id)) return false;
+  const opt = (k: string, ok: (x: unknown) => boolean) => p[k] === undefined || p[k] === null || ok(p[k]);
+  if ((p.x === undefined) !== (p.y === undefined) || (p.x !== undefined && (!isCoord(p.x) || !isCoord(p.y)))) return false;
+  return opt('color', isColor) && opt('shape', isShape) && opt('width', isBoxSize) && opt('height', isBoxSize) && opt('fontSize', isFontSize);
+}
+
+const MAX_STYLES_JSON = 50_000;
+
 function registerEditing() {
+  ipcMain.handle(CHANNELS.styleNodes, async (_e, dsId: unknown, patches: unknown): Promise<Result<void>> => {
+    if (!isId(dsId) || !Array.isArray(patches) || patches.length > 500 || !patches.every(isStylePatch)) return badInput('style invalide');
+    return withToken((api) => api.styleNodes(dsId, patches));
+  });
+  ipcMain.handle(CHANNELS.setEdgeStyles, async (_e, dsId: unknown, id: unknown, styles: unknown): Promise<Result<void>> => {
+    if (!isId(dsId) || !isId(id)) return badInput('nœud invalide');
+    const clean = cleanEdgeStyles(styles);
+    if (JSON.stringify(clean).length > MAX_STYLES_JSON) return badInput('trop de styles de flèches sur ce nœud');
+    return withToken((api) => api.setEdgeStyles(dsId, canonicalId(id) ?? id, clean));
+  });
   ipcMain.handle(CHANNELS.createNode, (_e, input: unknown) => createNode(input));
   ipcMain.handle(CHANNELS.renameNode, async (_e, id: unknown, name: unknown): Promise<Result<void>> => {
     if (!isId(id) || !isName(name)) return badInput('nom invalide');

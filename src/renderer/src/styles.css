@@ -82,20 +82,46 @@ details ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
 .sync-error { color: var(--danger); font-weight: 500; }
 
 .mind-node {
-  display: flex; align-items: center; gap: 6px;
+  --node-bg: var(--panel); --node-border: #c9c8c4;
+  position: relative; display: flex; align-items: center; justify-content: center; text-align: center;
   min-width: 90px; max-width: 240px; padding: 8px 12px;
-  background: var(--panel); border: 1.5px solid #c9c8c4; border-radius: 10px;
+  background: var(--node-bg); border: 1.5px solid var(--node-border); border-radius: 10px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  font-size: 14px; line-height: 1.3; color: var(--text);
+  line-height: 1.3; color: var(--text);
 }
+.mind-content { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; max-width: 100%; max-height: 100%; overflow: hidden; }
 .mind-node.selected { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
 .mind-node.shortcut { border-style: dashed; }
-.mind-name { overflow-wrap: anywhere; }
-.mind-icon { font-size: 16px; }
+.mind-name { overflow-wrap: anywhere; white-space: pre-wrap; }
+.mind-icon { font-size: 1.15em; }
 .mind-shortcut { color: var(--muted); font-size: 12px; margin-left: auto; }
-.mind-node { position: relative; }
 .mind-node.pending { opacity: 0.55; }
-.mind-input { font: inherit; border: none; outline: none; background: transparent; padding: 0; min-width: 140px; width: 100%; }
+.mind-input { font: inherit; color: inherit; text-align: inherit; border: none; outline: none; background: transparent; padding: 0; min-width: 140px; width: 100%; }
+
+/* Taille fixée (poignées) : le nœud remplit le cadre que React Flow lui donne. */
+.mind-node.sized { width: 100%; height: 100%; min-width: 0; max-width: none; }
+/* Formes */
+.mind-node.shape-rectangle { border-radius: 2px; }
+.mind-node.shape-pill { border-radius: 999px; padding: 8px 18px; }
+.mind-node.shape-ellipse { border-radius: 50%; padding: 14px 24px; min-height: 52px; }
+.mind-node.shape-sticky { border: none; border-radius: 2px; padding: 14px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14); }
+.mind-node.shape-sticky.selected { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14), 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.mind-node.polygon { background: transparent; border: none; box-shadow: none; padding: 16px 34px; min-height: 64px; min-width: 120px; }
+.mind-node.shape-hexagon { padding: 12px 30px; }
+.mind-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.mind-shape polygon { fill: var(--node-bg); stroke: var(--node-border); stroke-width: 1.5; }
+.mind-node.polygon.shortcut polygon { stroke-dasharray: 5 4; }
+.mind-node.polygon.selected { box-shadow: none; }
+.mind-node.polygon.selected polygon, .mind-node.polygon.open polygon { stroke: var(--accent); stroke-width: 2.5; }
+/* Texte libre : pas de cadre, sauf au survol et à la sélection. */
+.mind-node.text-node { background: transparent; border: 1.5px dashed transparent; border-radius: 3px; box-shadow: none; padding: 2px 6px; min-width: 24px; max-width: 480px; line-height: 1.25; }
+.mind-node.text-node.sized { max-width: none; }
+.mind-node.text-node:hover { border-color: #d3d2ce; }
+.mind-node.text-node.selected { border-color: var(--accent); box-shadow: none; }
+.mind-node.text-node .mind-input { min-width: 60px; }
+/* Poignées de redimensionnement */
+.react-flow__resize-control.handle.mind-resize-handle { width: 9px; height: 9px; border-radius: 2px; background: #fff; border: 1.5px solid var(--accent); z-index: 3; }
+.react-flow__resize-control.line.mind-resize-line { border-color: transparent; z-index: 2; }
 
 /* Cible d'une flèche : tout le nœud, mais seulement pendant qu'on tire une flèche (sinon le nœud se déplace). */
 .react-flow__handle.drop-handle {
@@ -112,7 +138,43 @@ details ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
 .mind-node:hover .link-handle, .mind-node.selected .link-handle { opacity: 1; }
 .mind-node.connecting .link-handle, .mind-node.pending .link-handle { opacity: 0; }
 
-.react-flow__edge.selected .react-flow__edge-path, .react-flow__edge:hover .react-flow__edge-path { stroke: var(--accent); stroke-width: 2.5; }
+.react-flow__edge:hover .react-flow__edge-path { stroke-width: 2.5; }
+.mind-edge-halo { fill: none; stroke: color-mix(in srgb, var(--accent) 35%, transparent); stroke-width: 8; stroke-linecap: round; }
+.mind-edge-label {
+  position: absolute; pointer-events: all; cursor: default;
+  max-width: 260px; padding: 2px 7px; border: 1px solid transparent; border-radius: 4px;
+  background: #fff; font-size: 12px; color: var(--text); white-space: pre-wrap; text-align: center;
+}
+.mind-edge-label.selected { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.mind-edge-input { font: inherit; color: inherit; text-align: center; border: none; outline: none; background: transparent; padding: 0; }
+
+/* Barres d'outils flottantes (nœuds, flèches) */
+.style-toolbar {
+  display: flex; align-items: center; gap: 2px; padding: 4px;
+  background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  font-size: 13px; color: var(--text);
+}
+.style-toolbar.edge { margin-bottom: 22px; }
+.tb-group { position: relative; display: flex; }
+button.tb-btn { display: flex; align-items: center; justify-content: center; gap: 3px; min-width: 30px; height: 30px; padding: 0 6px; border: none; border-radius: 5px; background: transparent; }
+button.tb-btn.active { background: #efeeeb; }
+.tb-caret { font-size: 9px; color: var(--muted); }
+.tb-sep { width: 1px; height: 20px; background: var(--border); margin: 0 3px; }
+.tb-swatch { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.18); background: #fff; }
+.tb-swatch.line { width: 20px; height: 4px; border: none; border-radius: 2px; }
+.tb-text-color { font-weight: 700; line-height: 1; padding: 0 2px 1px; border-bottom: 3px solid; }
+.tb-font { font-weight: 600; min-width: 18px; text-align: center; }
+.tb-menu {
+  position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 10;
+  padding: 6px; background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+}
+.tb-colors { display: grid; grid-template-columns: repeat(5, 28px); gap: 4px; }
+button.tb-color { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: none; border-radius: 6px; background: transparent; }
+button.tb-color.active { outline: 2px solid var(--accent); }
+.tb-shapes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; width: 230px; }
+.tb-list { display: flex; flex-direction: column; gap: 2px; min-width: 64px; }
+button.tb-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: none; border-radius: 5px; background: transparent; text-align: left; }
+button.tb-item.active { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 .react-flow__connection-path { stroke: var(--accent); stroke-width: 1.5; }
 
 .toolbar-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 2px; }

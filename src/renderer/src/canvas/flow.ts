@@ -1,7 +1,9 @@
 // Conversion des nœuds Notion en nœuds / arêtes React Flow (fonctions pures, testées).
-import type { Edge, Node } from '@xyflow/react';
+import { MarkerType, type Edge, type EdgeMarker, type Node } from '@xyflow/react';
 import type { MindmapNode } from '@shared/types';
+import { edgeLook, type EdgeStyle } from '@shared/styles';
 import { isTemp } from './editing';
+import { DEFAULT_STROKE, PALETTE } from './palette';
 
 export type MindNodeData = {
   node: MindmapNode;
@@ -14,12 +16,46 @@ export type MindNodeData = {
 };
 export type MindFlowNode = Node<MindNodeData, 'mind'>;
 
+export type MindEdgeData = {
+  style?: EdgeStyle;
+  /** Texte de la flèche en cours de saisie. */
+  editing?: boolean;
+};
+export type MindFlowEdge = Edge<MindEdgeData, 'floating'>;
+
 export const UNPLACED_GAP_X = 320;
 export const UNPLACED_STEP_Y = 90;
 
-export type FlowGraph = { nodes: MindFlowNode[]; edges: Edge[]; unplaced: number };
+export type FlowGraph = { nodes: MindFlowNode[]; edges: MindFlowEdge[]; unplaced: number };
 
-export function toFlow(source: MindmapNode[], editingId: string | null = null, openId: string | null = null): FlowGraph {
+export const edgeStroke = (s: EdgeStyle | undefined) => {
+  const c = edgeLook(s).color;
+  return c ? PALETTE[c].stroke : DEFAULT_STROKE;
+};
+
+/** Pointes de la flèche selon son style (sens, pointe pleine ou vide, couleur). */
+export function edgeMarkers(s: EdgeStyle | undefined): { markerStart?: EdgeMarker; markerEnd?: EdgeMarker } {
+  const look = edgeLook(s);
+  const marker: EdgeMarker = {
+    type: look.head === 'open' ? MarkerType.Arrow : MarkerType.ArrowClosed,
+    color: edgeStroke(s),
+    width: 18,
+    height: 18,
+  };
+  return {
+    markerEnd: look.dir === 'forward' || look.dir === 'both' ? marker : undefined,
+    markerStart: look.dir === 'backward' || look.dir === 'both' ? marker : undefined,
+  };
+}
+
+export const edgeId = (source: string, target: string) => `${source}->${target}`;
+
+export function toFlow(
+  source: MindmapNode[],
+  editingId: string | null = null,
+  openId: string | null = null,
+  editingEdgeId: string | null = null,
+): FlowGraph {
   const placed = source.filter((n) => n.x !== null && n.y !== null);
   const maxX = placed.length ? Math.max(...placed.map((n) => n.x!)) : -UNPLACED_GAP_X;
   const minY = placed.length ? Math.min(...placed.map((n) => n.y!)) : 0;
@@ -32,23 +68,27 @@ export function toFlow(source: MindmapNode[], editingId: string | null = null, o
     const pending = isTemp(n.id);
     const editing = n.id === editingId;
     const node: MindFlowNode = { id: n.id, type: 'mind', position, data: { node: n, editing, pending: pending && !editing, open: n.id === openId } };
+    // Taille fixée sur le canva : React Flow l'applique au cadre du nœud.
+    if (n.width && n.height) Object.assign(node, { width: n.width, height: n.height });
     // Un nœud provisoire n'a pas encore d'ID Notion : ni déplacement, ni flèche, ni suppression tant qu'il n'est pas créé.
     if (pending) Object.assign(node, { draggable: false, connectable: false, deletable: false, selectable: editing });
     // Taille de départ : sans elle, React Flow masque le nœud jusqu'à sa mesure et le champ de saisie ne peut pas prendre le focus.
-    if (editing) Object.assign(node, { initialWidth: 160, initialHeight: 40 });
+    if (editing && !node.width) Object.assign(node, { initialWidth: 160, initialHeight: 40 });
     return node;
   });
 
   const ids = new Set(source.map((n) => n.id));
   const seen = new Set<string>();
-  const edges: Edge[] = [];
+  const edges: MindFlowEdge[] = [];
   for (const n of source) {
     for (const child of n.links) {
-      const id = `${n.id}->${child}`;
+      const id = edgeId(n.id, child);
       // Lien vers une page hors de la base (ou à la corbeille) ou vers soi-même : ignoré.
       if (child === n.id || !ids.has(child) || seen.has(id)) continue;
       seen.add(id);
-      edges.push({ id, source: n.id, target: child, type: 'floating' });
+      const style = n.edgeStyles?.[child];
+      const editing = id === editingEdgeId;
+      edges.push({ id, source: n.id, target: child, type: 'floating', ...edgeMarkers(style), data: style || editing ? { style, editing } : {} });
     }
   }
   return { nodes, edges, unplaced: source.length - placed.length };
@@ -72,7 +112,7 @@ export function mergeNodes(next: MindFlowNode[], prev: MindFlowNode[], aliases?:
   });
 }
 
-export function mergeEdges(next: Edge[], prev: Edge[]): Edge[] {
+export function mergeEdges<E extends Edge>(next: E[], prev: E[]): E[] {
   const selected = new Set(prev.filter((e) => e.selected).map((e) => e.id));
   return next.map((e) => (selected.has(e.id) ? { ...e, selected: true } : e));
 }

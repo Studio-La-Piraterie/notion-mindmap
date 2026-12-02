@@ -1,4 +1,5 @@
 // Types partagés entre le processus principal, le preload et l'interface.
+import type { ColorName, EdgeStyles, NodeShape, NodeStylePatch } from './styles';
 
 /** Codes d'erreur que l'interface sait présenter. */
 export type ErrorCode =
@@ -41,7 +42,8 @@ export type MindmapSummary = {
   lastEditedTime: string;
 };
 
-export type NodeKind = 'page' | 'shortcut';
+/** page = nœud classique ; shortcut = raccourci vers une page existante ; text = texte libre sur le canva. */
+export type NodeKind = 'page' | 'shortcut' | 'text';
 
 /** Un nœud = une ligne de la base « Nœuds ». */
 export type MindmapNode = {
@@ -53,8 +55,18 @@ export type MindmapNode = {
   /** Position sur le canva ; null si jamais placée (ex. ligne ajoutée dans Notion). */
   x: number | null;
   y: number | null;
-  /** Couleur Notion de l'option choisie (yellow, green…), null = défaut. */
-  color: string | null;
+  /** Couleur Notion de l'option choisie (yellow, green…), null = défaut. Texte libre : couleur du texte. */
+  color: ColorName | null;
+  // Styles ajoutés à l'étape 5 : optionnels, car absents d'un cache plus ancien.
+  /** Forme (null = arrondi). */
+  shape?: NodeShape | null;
+  /** Taille fixée sur le canva (null = taille automatique). */
+  width?: number | null;
+  height?: number | null;
+  /** Taille du texte en px (null = défaut). */
+  fontSize?: number | null;
+  /** Style des flèches sortantes, par ID du nœud visé. */
+  edgeStyles?: EdgeStyles;
   /** IDs des nœuds enfants (relation Liens). */
   links: string[];
   icon: string | null;
@@ -76,6 +88,8 @@ export type NewNodeInput = {
   x: number;
   y: number;
   parent?: { id: string; links: string[] } | null;
+  /** Texte libre plutôt que nœud classique. */
+  kind?: 'page' | 'text';
 };
 
 export type NodePosition = { id: string; x: number; y: number };
@@ -108,6 +122,10 @@ export interface MindmapApi {
   setLinks(pageId: string, links: string[]): Promise<Result<void>>;
   /** Met les pages à la corbeille Notion. */
   trashNodes(pageIds: string[]): Promise<Result<void>>;
+  /** Couleur, forme, taille, taille du texte (et position après un redimensionnement). */
+  styleNodes(dataSourceId: string, patches: NodeStylePatch[]): Promise<Result<void>>;
+  /** Remplace les styles des flèches sortantes d'un nœud. */
+  setEdgeStyles(dataSourceId: string, pageId: string, styles: EdgeStyles): Promise<Result<void>>;
 
   // Panneau Notion (side peek).
   /** Ouvre une page Notion dans le panneau ; false si le lien n'est pas une page Notion. */

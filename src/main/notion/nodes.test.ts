@@ -66,3 +66,27 @@ describe('pageToNode', () => {
     expect(linksTruncated).toEqual({ propertyId: 'l%3D' });
   });
 });
+
+describe('pageToNode — styles', () => {
+  const ID = '42a6f18e-4aec-81ed-b554-e826ad378ba7';
+  it('lit forme, taille, taille du texte et styles des flèches', () => {
+    const json = JSON.stringify({ [ID]: { color: 'red', label: 'cause' } });
+    const { node } = pageToNode(
+      page({
+        Type: { type: 'select', select: { name: 'Texte' } },
+        Forme: { type: 'select', select: { name: 'Losange' } },
+        Largeur: { type: 'number', number: 220.6 },
+        Hauteur: { type: 'number', number: 90 },
+        'Taille du texte': { type: 'number', number: 24 },
+        'Style des liens': { type: 'rich_text', rich_text: [{ plain_text: json.slice(0, 10) }, { plain_text: json.slice(10) }] },
+      }),
+    );
+    expect(node).toMatchObject({ kind: 'text', shape: 'diamond', width: 221, height: 90, fontSize: 24, edgeStyles: { [ID]: { color: 'red', label: 'cause' } } });
+  });
+  it('ignore des valeurs absurdes', () => {
+    const { node } = pageToNode(
+      page({ Largeur: { type: 'number', number: -5 }, 'Taille du texte': { type: 'number', number: 9999 }, Forme: { type: 'select', select: { name: '???' } } }),
+    );
+    expect(node).toMatchObject({ width: null, fontSize: null, shape: null, edgeStyles: {} });
+  });
+});

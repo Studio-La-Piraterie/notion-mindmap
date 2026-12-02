@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import type { MindmapData, MindmapNode } from '@shared/types';
-import { addLink, addNode, childPosition, draftNode, isTemp, moveNodes, newTempId, removeLinks, removeNodes, renameNode, replaceTemp, savedLinks } from './editing';
+import {
+  addLink,
+  addNode,
+  childPosition,
+  draftNode,
+  isTemp,
+  moveNodes,
+  newTempId,
+  removeLinks,
+  removeNodes,
+  renameNode,
+  replaceTemp,
+  resizeNode,
+  savedEdgeStyles,
+  savedLinks,
+  styleEdges,
+  styleNodes,
+} from './editing';
 
 const node = (id: string, links: string[] = [], x: number | null = 0, y: number | null = 0): MindmapNode => ({
   ...draftNode(id, 0, 0),
@@ -54,5 +71,39 @@ describe('édition locale', () => {
     expect(childPosition(d, parent, { x: 0, y: 0 }, 120)).toEqual({ x: 300, y: 110 });
     const alone = node('q', [], 0, 0);
     expect(childPosition(data(alone), alone, { x: 0, y: 0 }, 120)).toEqual({ x: 210, y: 0 });
+  });
+});
+
+describe('styles locaux', () => {
+  it("stylise des flèches et retire le style d'une flèche supprimée", () => {
+    let d = data(node('a', ['b', 'c']), node('b'), node('c'));
+    d = styleEdges(
+      [
+        { source: 'a', target: 'b' },
+        { source: 'a', target: 'c' },
+      ],
+      { color: 'red' },
+    )(d);
+    expect(get(d, 'a').edgeStyles).toEqual({ b: { color: 'red' }, c: { color: 'red' } });
+    d = styleEdges([{ source: 'a', target: 'b' }], { color: null })(d);
+    expect(get(d, 'a').edgeStyles).toEqual({ c: { color: 'red' } });
+    d = removeLinks('a', ['c'])(d);
+    expect(get(d, 'a')).toMatchObject({ links: ['b'], edgeStyles: {} });
+  });
+  it("n'écrit pas le style d'une flèche vers un nœud provisoire", () => {
+    const d = data({ ...node('a', ['b', 'tmp-1']), edgeStyles: { b: { color: 'red' }, 'tmp-1': { color: 'blue' } } });
+    expect(savedEdgeStyles(d, 'a')).toEqual({ b: { color: 'red' } });
+  });
+  it("garde le style d'un post-it quand il devient un vrai nœud", () => {
+    const d = data(draftNode('tmp-1', 0, 0, 'page', { shape: 'sticky', width: 160, height: 160 }));
+    const real = { ...node('real'), shape: null, width: null, height: null };
+    expect(get(replaceTemp('tmp-1', real)(d), 'real')).toMatchObject({ shape: 'sticky', width: 160, height: 160 });
+  });
+  it('redimensionne et stylise des nœuds', () => {
+    let d = data(node('a'), node('b'));
+    d = resizeNode('a', { x: -10.2, y: 5, width: 200.4, height: 90 })(d);
+    d = styleNodes(['a', 'b'], { color: 'blue', shape: 'ellipse' })(d);
+    expect(get(d, 'a')).toMatchObject({ x: -10, y: 5, width: 200, height: 90, color: 'blue', shape: 'ellipse' });
+    expect(get(d, 'b')).toMatchObject({ color: 'blue', shape: 'ellipse' });
   });
 });

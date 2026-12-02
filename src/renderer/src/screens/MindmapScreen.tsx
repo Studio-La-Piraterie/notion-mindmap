@@ -3,7 +3,6 @@ import {
   Background,
   BackgroundVariant,
   Controls,
-  MarkerType,
   MiniMap,
   Panel,
   ReactFlow,
@@ -11,18 +10,20 @@ import {
   useNodesInitialized,
   useReactFlow,
   type Connection,
-  type Edge,
   type EdgeChangeset,
   type EdgeTypes,
   type NodeChangeset,
   type NodeTypes,
   type OnBeforeDelete,
+  type ResizeParams,
 } from '@xyflow/react';
 import type { AppError, MindmapNode, MindmapSummary, NodePosition } from '@shared/types';
+import type { EdgeStylePatch, NodeStyle } from '@shared/styles';
 import { panelUrl } from '@shared/notion-ids';
-import { mergeEdges, mergeNodes, toFlow, type MindFlowNode } from '../canvas/flow';
+import { mergeEdges, mergeNodes, toFlow, type MindFlowEdge, type MindFlowNode } from '../canvas/flow';
 import { MindNode, NodeEditorContext, type NodeEditor } from '../canvas/MindNode';
-import { FloatingEdge } from '../canvas/FloatingEdge';
+import { EdgeEditorContext, FloatingEdge, type EdgeEditor } from '../canvas/FloatingEdge';
+import { EdgeStyleToolbar, NodeStyleToolbar, type EdgeToolbarActions, type NodeToolbarActions } from '../canvas/StyleToolbar';
 import { useMindmapSync, type SyncState } from '../canvas/useMindmapSync';
 import { PeekPanel } from '../canvas/PeekPanel';
 import {
@@ -30,6 +31,7 @@ import {
   addNode,
   childPosition,
   draftNode,
+  draftStyle,
   isTemp,
   moveNodes,
   newTempId,
@@ -37,18 +39,35 @@ import {
   removeNodes,
   renameNode,
   replaceTemp,
+  resizeNode,
+  savedEdgeStyles,
   savedLinks,
+  styleEdges,
+  styleNodes,
 } from '../canvas/editing';
 
 const nodeTypes: NodeTypes = { mind: MindNode };
 const edgeTypes: EdgeTypes = { floating: FloatingEdge };
-const defaultEdgeOptions = { markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 } };
 const timeFmt = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' });
 /** Décalage pour qu'un nouveau nœud soit centré sur le point cliqué (taille approximative). */
 const NEW_NODE_OFFSET = { x: 60, y: 18 };
 const FIT_OPTIONS = { padding: 0.2, maxZoom: 1.2 };
 /** Relecture plus fréquente pendant qu'une page est ouverte dans le panneau (titre modifié dans Notion). */
 const PEEK_REFRESH_MS = 15_000;
+const STICKY_SIZE = 160;
+
+/** Parties du style qu'un enfant créé avec Tab reprend de son parent. */
+const inherited = (n: MindmapNode): Partial<NodeStyle> => ({
+  ...(n.shape && n.shape !== 'sticky' ? { shape: n.shape } : {}),
+  ...(n.color ? { color: n.color } : {}),
+  ...(n.fontSize ? { fontSize: n.fontSize } : {}),
+});
+
+/** « source->cible » → les deux IDs. */
+const edgeEnds = (id: string) => {
+  const [source = '', target = ''] = id.split('->');
+  return { source, target };
+};
 
 type Props = { mindmap: MindmapSummary; onBack: () => void; onAuthError: (e: AppError) => void };
 
@@ -61,13 +80,23 @@ export function MindmapScreen(props: Props) {
 }
 
 function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
-  const { data, sync, refresh, apply, save, current, hold } = useMindmapSync(mindmap.dataSourceId, onAuthError);
-  const flow = useReactFlow<MindFlowNode, Edge>();
+  const dsId = mindmap.dataSourceId;
+  const { data, sync, refresh, apply, save, current, hold } = useMindmapSync(dsId, onAuthError);
+  const flow = useReactFlow<MindFlowNode, MindFlowEdge>();
   const canvasRef = useRef<HTMLDivElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** Flèche dont on saisit le texte. */
+  const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null);
+  /** Glisser ou redimensionnement en cours : les barres d'outils se cachent. */
+  const [moving, setMoving] = useState(false);
+  /** Dernière position de la souris sur le canva (création au clavier). */
+  const pointer = useRef<{ x: number; y: number } | null>(null);
   /** Page affichée dans le panneau Notion (et le nœud correspondant). */
   const [peek, setPeek] = useState<{ url: string; nodeId: string } | null>(null);
-  const graph = useMemo(() => (data ? toFlow(data.nodes, editingId, peek?.nodeId ?? null) : null), [data, editingId, peek?.nodeId]);
+  const graph = useMemo(
+    () => (data ? toFlow(data.nodes, editingId, peek?.nodeId ?? null, editingEdgeId) : null),
+    [data, editingId, peek?.nodeId, editingEdgeId],
+  );
 
   /** Nœuds provisoires → parent choisi à la création ; provisoire → ID Notion une fois créé. */
   const draftParents = useRef(new Map<string, string | null>());
@@ -75,14 +104,14 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
 
   // Nœuds et flèches contrôlés : React Flow y écrit sélection, glisser et tailles ; on les reconstruit à chaque changement de données.
   const [nodes, setNodes] = useState<MindFlowNode[] | null>(null);
-  const [edges, setEdges] = useState<Edge[]>([]);
+  const [edges, setEdges] = useState<MindFlowEdge[]>([]);
   useEffect(() => {
     if (!graph) return;
     setNodes((prev) => mergeNodes(graph.nodes, prev ?? [], realIds.current));
     setEdges((prev) => mergeEdges(graph.edges, prev));
   }, [graph]);
   const onNodesChange = useCallback((c: NodeChangeset<MindFlowNode>) => setNodes((ns) => (ns ? c.applyTo(ns) : ns)), []);
-  const onEdgesChange = useCallback((c: EdgeChangeset<Edge>) => setEdges((es) => c.applyTo(es)), []);
+  const onEdgesChange = useCallback((c: EdgeChangeset<MindFlowEdge>) => setEdges((es) => c.applyTo(es)), []);
 
   // Cadrage initial, une fois les nœuds mesurés (sinon les nœuds sans taille faussent le calcul).
   const initialized = useNodesInitialized();
@@ -94,18 +123,19 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     }
   }, [initialized, flow]);
 
-  // Pendant la saisie d'un nom, une relecture n'écrase pas l'écran.
+  // Pendant une saisie, une relecture n'écrase pas l'écran.
   useEffect(() => (editingId ? hold() : undefined), [editingId, hold]);
+  useEffect(() => (editingEdgeId ? hold() : undefined), [editingEdgeId, hold]);
 
   const resolve = (id: string) => realIds.current.get(id) ?? id;
 
   // --- Créer ---------------------------------------------------------------------------
 
   const startDraft = useCallback(
-    (x: number, y: number, parentId: string | null = null) => {
+    (x: number, y: number, parentId: string | null = null, kind: 'page' | 'text' = 'page', style: Partial<NodeStyle> = {}) => {
       const id = newTempId();
       draftParents.current.set(id, parentId);
-      apply(addNode(draftNode(id, Math.round(x), Math.round(y)), parentId));
+      apply(addNode(draftNode(id, Math.round(x), Math.round(y), kind, style), parentId));
       setEditingId(id);
     },
     [apply],
@@ -118,16 +148,24 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
       const rf = flow.getNode(parentId);
       if (!d || !parent || !rf) return;
       const { x, y } = childPosition(d, parent, rf.position, rf.measured?.width ?? 150);
-      startDraft(x, y, parentId);
+      startDraft(x, y, parentId, 'page', inherited(parent));
     },
     [current, flow, startDraft],
   );
 
-  const addAtCenter = () => {
+  /** Nouveau nœud, post-it ou texte : sous la souris (clavier) ou au centre du canva (bouton). */
+  const addFree = (what: 'node' | 'sticky' | 'text', atPointer = false) => {
     const r = canvasRef.current?.getBoundingClientRect();
     if (!r) return;
-    const p = flow.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-    startDraft(p.x - NEW_NODE_OFFSET.x, p.y - NEW_NODE_OFFSET.y);
+    const screen = atPointer && pointer.current ? pointer.current : { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    const p = flow.screenToFlowPosition(screen);
+    if (what === 'sticky') {
+      startDraft(p.x - STICKY_SIZE / 2, p.y - STICKY_SIZE / 2, null, 'page', { shape: 'sticky', width: STICKY_SIZE, height: STICKY_SIZE });
+    } else if (what === 'text') {
+      startDraft(p.x - 20, p.y - 14, null, 'text');
+    } else {
+      startDraft(p.x - NEW_NODE_OFFSET.x, p.y - NEW_NODE_OFFSET.y);
+    }
   };
 
   const onCanvasDoubleClick = (e: ReactMouseEvent) => {
@@ -149,24 +187,30 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
           const parentId = parentTemp ? resolve(parentTemp) : null;
           const parentOk = parentId && !isTemp(parentId) && d.nodes.some((x) => x.id === parentId);
           return window.api.createNode({
-            dataSourceId: mindmap.dataSourceId,
+            dataSourceId: dsId,
             name,
             x: n.x ?? 0,
             y: n.y ?? 0,
             parent: parentOk ? { id: parentId, links: savedLinks(d, parentId) } : null,
+            kind: n.kind === 'text' ? 'text' : 'page',
           });
         },
         (real) => {
+          const draft = current()?.nodes.find((x) => x.id === tempId);
+          const style = draft ? draftStyle(draft) : null;
           realIds.current.set(tempId, real.id);
           apply(replaceTemp(tempId, real));
+          // Style choisi à la création (post-it, style du parent) : écrit juste après la page.
+          if (style) save(() => window.api.styleNodes(dsId, [{ id: real.id, ...style }]));
         },
       );
     },
-    [apply, current, mindmap.dataSourceId, save],
+    [apply, current, dsId, save],
   );
 
-  // --- Renommer ------------------------------------------------------------------------
+  // --- Renommer, redimensionner --------------------------------------------------------
 
+  const releaseResize = useRef<(() => void) | null>(null);
   const editor: NodeEditor = useMemo(
     () => ({
       commitName(id, raw, next) {
@@ -188,8 +232,21 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         setEditingId(null);
         if (isTemp(id)) apply(removeNodes([id]));
       },
+      resizeStart() {
+        releaseResize.current ??= hold();
+        setMoving(true);
+      },
+      resizeEnd(id, box: ResizeParams) {
+        releaseResize.current?.();
+        releaseResize.current = null;
+        setMoving(false);
+        if (isTemp(id)) return;
+        const b = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
+        apply(resizeNode(id, b));
+        save(() => window.api.styleNodes(dsId, [{ id, ...b }]));
+      },
     }),
-    [addChild, apply, createInNotion, current, save],
+    [addChild, apply, createInNotion, current, dsId, hold, save],
   );
 
   const startRename = (id: string) => {
@@ -201,10 +258,12 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
   const releaseDrag = useRef<(() => void) | null>(null);
   const onNodeDragStart = () => {
     releaseDrag.current ??= hold();
+    setMoving(true);
   };
   const onNodeDragStop = (_: unknown, __: unknown, dragged: MindFlowNode[]) => {
     releaseDrag.current?.();
     releaseDrag.current = null;
+    setMoving(false);
     const before = new Map(current()?.nodes.map((n) => [n.id, n]));
     const positions: NodePosition[] = dragged
       .filter((n) => !isTemp(n.id))
@@ -221,6 +280,10 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     (from: string) => save(() => window.api.setLinks(from, savedLinks(current(), from))),
     [current, save],
   );
+  const writeEdgeStyles = useCallback(
+    (from: string) => save(() => window.api.setEdgeStyles(dsId, from, savedEdgeStyles(current(), from))),
+    [current, dsId, save],
+  );
 
   const onConnect = (c: Connection) => {
     const { source, target } = c;
@@ -232,7 +295,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
 
   // --- Supprimer -----------------------------------------------------------------------
 
-  const onBeforeDelete: OnBeforeDelete<MindFlowNode, Edge> = async ({ nodes: ns, edges: es }) => {
+  const onBeforeDelete: OnBeforeDelete<MindFlowNode, MindFlowEdge> = async ({ nodes: ns, edges: es }) => {
     const real = ns.filter((n) => !isTemp(n.id));
     if (real.length) {
       const what = real.length === 1 ? `« ${real[0].data.node.name || 'Sans titre'} »` : `${real.length} nœuds`;
@@ -241,7 +304,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     return { nodes: real, edges: es };
   };
 
-  const onDelete = ({ nodes: ns, edges: es }: { nodes: MindFlowNode[]; edges: Edge[] }) => {
+  const onDelete = ({ nodes: ns, edges: es }: { nodes: MindFlowNode[]; edges: MindFlowEdge[] }) => {
     const ids = ns.map((n) => n.id).filter((id) => !isTemp(id));
     const gone = new Set(ids);
     // Les flèches d'un nœud supprimé restent dans Notion (elles reviennent s'il est restauré) : on ne retire que les flèches choisies.
@@ -255,8 +318,10 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
       save(() => window.api.trashNodes(ids));
     }
     for (const [source, targets] of bySource) {
+      const styled = targets.some((t) => current()?.nodes.find((n) => n.id === source)?.edgeStyles?.[t]);
       apply(removeLinks(source, targets));
       writeLinks(source);
+      if (styled) writeEdgeStyles(source);
     }
   };
 
@@ -277,10 +342,13 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     else window.api.openExternal(link); // raccourci vers un lien qui n'est pas une page Notion
   };
   const onNodeDoubleClick = (_: unknown, n: MindFlowNode) => {
-    if (!n.data.editing) openNode(n.data.node);
+    if (n.data.editing) return;
+    // Un texte libre se modifie sur place ; les autres nœuds s'ouvrent dans le panneau.
+    if (n.data.node.kind === 'text') startRename(n.id);
+    else openNode(n.data.node);
   };
   const onNodeClick = (_: unknown, n: MindFlowNode) => {
-    if (peek && !n.data.editing && n.id !== peek.nodeId) openNode(n.data.node);
+    if (peek && !n.data.editing && n.data.node.kind !== 'text' && n.id !== peek.nodeId) openNode(n.data.node);
   };
   const closePeek = useCallback(() => setPeek(null), []);
 
@@ -295,20 +363,78 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     };
   }, [peekNode, refresh]);
 
-  // --- Clavier : F2 / Entrée = renommer, Tab = ajouter un enfant ------------------------------
+  // --- Styles (barres d'outils flottantes) ------------------------------------------------
 
   const selected = (nodes ?? []).filter((n) => n.selected && !isTemp(n.id));
+  const selectedEdges = edges.filter((e) => e.selected && !isTemp(e.source) && !isTemp(e.target));
   const single = selected.length === 1 ? selected[0] : null;
   const hasSelection = selected.length > 0 || edges.some((e) => e.selected);
+
+  const nodeActions: NodeToolbarActions = {
+    style(patch) {
+      const ids = selected.map((n) => n.id);
+      if (!ids.length) return;
+      apply(styleNodes(ids, patch));
+      save(() => {
+        const alive = new Set(current()?.nodes.map((n) => n.id));
+        const live = ids.filter((id) => alive.has(id));
+        return live.length ? window.api.styleNodes(dsId, live.map((id) => ({ id, ...patch }))) : null;
+      });
+    },
+    open: () => single && openNode(single.data.node),
+    rename: () => single && startRename(single.id),
+    remove: deleteSelected,
+  };
+
+  const styleEdgeList = (pairs: { source: string; target: string }[], patch: EdgeStylePatch) => {
+    if (!pairs.length) return;
+    apply(styleEdges(pairs, patch));
+    for (const source of new Set(pairs.map((p) => p.source))) writeEdgeStyles(source);
+  };
+  const startLabel = (id: string) => {
+    const { source, target } = edgeEnds(id);
+    if (source && target && !isTemp(source) && !isTemp(target)) setEditingEdgeId(id);
+  };
+  const edgeActions: EdgeToolbarActions = {
+    style: (patch) => styleEdgeList(selectedEdges.map((e) => ({ source: e.source, target: e.target })), patch),
+    editLabel: () => selectedEdges[0] && startLabel(selectedEdges[0].id),
+    remove: deleteSelected,
+  };
+  const edgeEditor: EdgeEditor = {
+    startLabel,
+    commitLabel(id, raw) {
+      setEditingEdgeId(null);
+      const { source, target } = edgeEnds(id);
+      const label = raw.trim();
+      const old = current()?.nodes.find((n) => n.id === source)?.edgeStyles?.[target]?.label ?? '';
+      if (label !== old) styleEdgeList([{ source, target }], { label });
+    },
+    cancelLabel: () => setEditingEdgeId(null),
+  };
+
+  // --- Clavier : F2 / Entrée = renommer, Tab = enfant, T = texte, N = post-it ---------------
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (e.key === 'Escape' && peek && !editingId) return closePeek();
-      if (!single || editingId) return;
+      if (editingId || editingEdgeId || !nodes || e.ctrlKey || e.metaKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 't' || key === 'n') {
+        e.preventDefault();
+        return addFree(key === 't' ? 'text' : 'sticky', true);
+      }
+      if (!single) {
+        if ((e.key === 'F2' || e.key === 'Enter') && selectedEdges.length === 1) {
+          e.preventDefault();
+          startLabel(selectedEdges[0].id);
+        }
+        return;
+      }
       if (e.key === 'F2' || e.key === 'Enter') {
         e.preventDefault();
         startRename(single.id);
-      } else if (e.key === 'Tab') {
+      } else if (e.key === 'Tab' && single.data.node.kind !== 'text') {
         e.preventDefault();
         addChild(single.id);
       }
@@ -325,10 +451,16 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
           {mindmap.icon ?? '🧠'} {mindmap.title}
         </span>
         <span className="toolbar-sep" />
-        <button onClick={addAtCenter} disabled={!nodes} title="Nouveau nœud (ou double-clic sur le fond)">
+        <button onClick={() => addFree('node')} disabled={!nodes} title="Nouveau nœud (ou double-clic sur le fond)">
           + Nœud
         </button>
-        <button onClick={() => single && addChild(single.id)} disabled={!single} title="Ajouter un enfant au nœud sélectionné (Tab)">
+        <button onClick={() => addFree('sticky')} disabled={!nodes} title="Nouveau post-it (N)">
+          + Post-it
+        </button>
+        <button onClick={() => addFree('text')} disabled={!nodes} title="Texte libre sur le canva (T)">
+          + Texte
+        </button>
+        <button onClick={() => single && addChild(single.id)} disabled={!single || single.data.node.kind === 'text'} title="Ajouter un enfant au nœud sélectionné (Tab)">
           + Enfant
         </button>
         <button onClick={() => single && startRename(single.id)} disabled={!single} title="Renommer le nœud sélectionné (F2)">
@@ -353,60 +485,80 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
       </div>
       {sync.status === 'error' && <div className="alert error canvas-alert">{sync.error.message}</div>}
       <div className="mindmap-body">
-      <div className="canvas" ref={canvasRef} onDoubleClick={onCanvasDoubleClick}>
-        {nodes ? (
-          <NodeEditorContext.Provider value={editor}>
-            <ReactFlow<MindFlowNode, Edge>
-              nodes={nodes}
-              edges={edges}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              nodeTypes={nodeTypes}
-              edgeTypes={edgeTypes}
-              defaultEdgeOptions={defaultEdgeOptions}
-              onNodeDoubleClick={onNodeDoubleClick}
-              onNodeClick={onNodeClick}
-              onNodeDragStart={onNodeDragStart}
-              onNodeDragStop={onNodeDragStop}
-              onConnect={onConnect}
-              onBeforeDelete={onBeforeDelete}
-              onDelete={onDelete}
-              deleteKeyCode={['Delete', 'Backspace']}
-              zoomOnDoubleClick={false}
-              minZoom={0.1}
-              maxZoom={2.5}
-              fitViewOptions={FIT_OPTIONS}
-              proOptions={{ hideAttribution: true }}
-            >
-              <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
-              <Controls showInteractive={false} />
-              <MiniMap pannable zoomable />
-              <Panel position="bottom-center" className="canvas-help">
-                {nodes.length === 0 ? (
-                  <b>Mindmap vide : double-clique sur le fond pour créer le premier nœud.</b>
-                ) : (
-                  <details>
-                    <summary>Raccourcis</summary>
-                    <ul>
-                      <li>Double-clic sur le fond : nouveau nœud</li>
-                      <li><kbd>Tab</kbd> : ajouter un enfant au nœud sélectionné (aussi pendant la saisie du nom)</li>
-                      <li><kbd>F2</kbd> ou <kbd>Entrée</kbd> : renommer · <kbd>Échap</kbd> : annuler la saisie</li>
-                      <li>Tirer depuis le point bleu d'un nœud vers un autre : flèche</li>
-                      <li><kbd>Suppr</kbd> : supprimer la sélection (nœuds → corbeille Notion, ou flèches)</li>
-                      <li><kbd>Maj</kbd> + glisser sur le fond : sélectionner plusieurs nœuds</li>
-                      <li>Double-clic sur un nœud : ouvrir sa page dans le panneau ; panneau ouvert, un clic suffit</li>
-                      <li><kbd>Échap</kbd> : fermer le panneau</li>
-                    </ul>
-                  </details>
-                )}
-              </Panel>
-            </ReactFlow>
-          </NodeEditorContext.Provider>
-        ) : (
-          <p className="muted empty">Chargement de la mindmap…</p>
-        )}
-      </div>
-      {peek && <PeekPanel url={peek.url} onClose={closePeek} />}
+        <div
+          className="canvas"
+          ref={canvasRef}
+          onDoubleClick={onCanvasDoubleClick}
+          onPointerMove={(e) => {
+            pointer.current = { x: e.clientX, y: e.clientY };
+          }}
+          onPointerLeave={() => {
+            pointer.current = null;
+          }}
+        >
+          {nodes ? (
+            <NodeEditorContext.Provider value={editor}>
+              <EdgeEditorContext.Provider value={edgeEditor}>
+                <ReactFlow<MindFlowNode, MindFlowEdge>
+                  nodes={nodes}
+                  edges={edges}
+                  onNodesChange={onNodesChange}
+                  onEdgesChange={onEdgesChange}
+                  nodeTypes={nodeTypes}
+                  edgeTypes={edgeTypes}
+                  onNodeDoubleClick={onNodeDoubleClick}
+                  onEdgeDoubleClick={(_, e) => startLabel(e.id)}
+                  onNodeClick={onNodeClick}
+                  onNodeDragStart={onNodeDragStart}
+                  onNodeDragStop={onNodeDragStop}
+                  onConnect={onConnect}
+                  onBeforeDelete={onBeforeDelete}
+                  onDelete={onDelete}
+                  deleteKeyCode={['Delete', 'Backspace']}
+                  zoomOnDoubleClick={false}
+                  minZoom={0.1}
+                  maxZoom={2.5}
+                  fitViewOptions={FIT_OPTIONS}
+                  proOptions={{ hideAttribution: true }}
+                >
+                  <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
+                  <Controls showInteractive={false} />
+                  <MiniMap pannable zoomable />
+                  {!moving && !editingId && selected.length > 0 && <NodeStyleToolbar nodes={selected} actions={nodeActions} />}
+                  {!moving && !editingEdgeId && selected.length === 0 && selectedEdges.length > 0 && (
+                    <EdgeStyleToolbar edges={selectedEdges} actions={edgeActions} />
+                  )}
+                  <Panel position="bottom-center" className="canvas-help">
+                    {nodes.length === 0 ? (
+                      <b>Mindmap vide : double-clique sur le fond pour créer le premier nœud.</b>
+                    ) : (
+                      <details>
+                        <summary>Raccourcis</summary>
+                        <ul>
+                          <li>
+                            Double-clic sur le fond : nouveau nœud · <kbd>N</kbd> : post-it · <kbd>T</kbd> : texte (sous la souris)
+                          </li>
+                          <li><kbd>Tab</kbd> : ajouter un enfant au nœud sélectionné (aussi pendant la saisie du nom)</li>
+                          <li><kbd>F2</kbd> ou <kbd>Entrée</kbd> : renommer · <kbd>Échap</kbd> : annuler la saisie</li>
+                          <li>Sélectionner un nœud ou une flèche : barre de style au-dessus (forme, couleur, texte…)</li>
+                          <li>Tirer un coin ou un bord d'un nœud sélectionné : le redimensionner</li>
+                          <li>Tirer depuis le point bleu d'un nœud vers un autre : flèche · double-clic sur une flèche : son texte</li>
+                          <li><kbd>Suppr</kbd> : supprimer la sélection (nœuds → corbeille Notion, ou flèches)</li>
+                          <li><kbd>Maj</kbd> + glisser sur le fond : sélectionner plusieurs éléments</li>
+                          <li>Double-clic sur un nœud : ouvrir sa page dans le panneau ; panneau ouvert, un clic suffit</li>
+                          <li>Double-clic sur un texte : le modifier · <kbd>Échap</kbd> : fermer le panneau</li>
+                        </ul>
+                      </details>
+                    )}
+                  </Panel>
+                </ReactFlow>
+              </EdgeEditorContext.Provider>
+            </NodeEditorContext.Provider>
+          ) : (
+            <p className="muted empty">Chargement de la mindmap…</p>
+          )}
+        </div>
+        {peek && <PeekPanel url={peek.url} onClose={closePeek} />}
       </div>
     </div>
   );

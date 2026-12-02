@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { COLORS, COLOR_LABELS, type ColorName } from '@shared/styles';
+import { edgeStylesProps, newNodeProps, nodeStyleProps, textChunks } from './writes';
+
+const colors = Object.fromEntries(COLORS.map((c) => [c, COLOR_LABELS[c]])) as Record<ColorName, string>;
+const ID = '42a6f18e-4aec-81ed-b554-e826ad378ba7';
+
+describe('écritures de style', () => {
+  it("n'écrit que les champs modifiés", () => {
+    expect(nodeStyleProps({ id: ID, color: 'green', shape: null }, colors)).toEqual({
+      Couleur: { select: { name: 'Vert' } },
+      Forme: { select: null },
+    });
+    expect(nodeStyleProps({ id: ID, x: 10.4, y: -3.6, width: 200.2, height: 80 }, colors)).toEqual({
+      X: { number: 10 },
+      Y: { number: -4 },
+      Largeur: { number: 200 },
+      Hauteur: { number: 80 },
+    });
+    expect(nodeStyleProps({ id: ID, width: null, height: null, fontSize: 24 }, colors)).toEqual({
+      Largeur: { number: null },
+      Hauteur: { number: null },
+      'Taille du texte': { number: 24 },
+    });
+  });
+
+  it('crée un texte libre avec le type « Texte »', () => {
+    expect(newNodeProps('Note', 0, 0, 'text').Type).toEqual({ select: { name: 'Texte' } });
+  });
+
+  it('découpe un long texte sans couper un emoji', () => {
+    const text = 'a'.repeat(1999) + '😀' + 'b';
+    const chunks = textChunks(text);
+    expect(chunks.join('')).toBe(text);
+    expect(chunks[0]).toHaveLength(1999);
+    expect(chunks.every((c) => c.length <= 2000)).toBe(true);
+  });
+
+  it('écrit les styles de flèches en JSON, ou vide', () => {
+    const p = edgeStylesProps({ [ID]: { color: 'red' } })['Style des liens'].rich_text;
+    expect(JSON.parse(p.map((t) => t.text.content).join(''))).toEqual({ [ID]: { color: 'red' } });
+    expect(edgeStylesProps({})['Style des liens'].rich_text).toEqual([]);
+  });
+});

@@ -13,6 +13,8 @@ export const CHANNELS = {
   moveNodes: 'node:move',
   setLinks: 'node:set-links',
   trashNodes: 'node:trash',
+  styleNodes: 'node:style',
+  setEdgeStyles: 'node:edge-styles',
   peekOpen: 'peek:open',
   peekBounds: 'peek:bounds',
   peekClose: 'peek:close',
