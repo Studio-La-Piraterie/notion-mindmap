@@ -1,7 +1,13 @@
 // Point d'entrée du processus principal.
 import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
-import { registerIpc } from './ipc';
+import type { MindmapSummary, Result } from '@shared/types';
+import { CHANNELS } from '@shared/channels';
+import { registerIpc, resolveMindmap } from './ipc';
+import { settings } from './settings';
+import { Background, HIDDEN_ARG } from './background';
+import { startLocalServer } from './local-server';
+import { APP_PORT } from './notion/new-mindmap';
 import { openLink } from './open-link';
 import { NotionPeek, registerPeekIpc } from './peek';
 import { startUpdater } from './updater';
@@ -13,8 +19,34 @@ app.setPath('userData', devUserData || path.join(app.getPath('appData'), 'notion
 
 let mainWindow: BrowserWindow | null = null;
 let peek: NotionPeek | null = null;
+const background = new Background(() => focusMainWindow());
 
-function createWindow() {
+/** Lancé au démarrage de Windows : la fenêtre reste cachée (icône dans la zone de notification). */
+const startHidden = () => process.argv.includes(HIDDEN_ARG) && settings.getBackground();
+
+// --- Liens « Ouvrir dans Mindmap » -------------------------------------------------------
+
+/** Dernière mindmap demandée par un lien, en attente que l'interface la prenne. */
+let openRequest: Result<MindmapSummary> | null = null;
+let openSeq = 0;
+
+/** Un lien a été cliqué (navigateur ou panneau) : fenêtre au premier plan, puis la mindmap de la page. */
+async function openFromLink(pageId: string) {
+  focusMainWindow();
+  const seq = ++openSeq;
+  const r = await resolveMindmap(pageId);
+  if (seq !== openSeq) return; // un autre lien a été cliqué entre-temps
+  openRequest = r;
+  mainWindow?.webContents.send(CHANNELS.openRequestEvent);
+}
+
+function takeOpenRequest() {
+  const r = openRequest;
+  openRequest = null;
+  return r;
+}
+
+function createWindow(hidden = false) {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -30,8 +62,17 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
-  mainWindow.once('ready-to-show', () => mainWindow?.show());
-  peek = new NotionPeek(mainWindow);
+  mainWindow.once('ready-to-show', () => {
+    if (!hidden) mainWindow?.show();
+  });
+  // Mode arrière-plan : fermer la fenêtre la cache, l'app reste dans la zone de notification.
+  mainWindow.on('close', (e) => {
+    if (!background.shouldHideOnClose()) return;
+    e.preventDefault();
+    peek?.flush();
+    mainWindow?.hide();
+  });
+  peek = new NotionPeek(mainWindow, (id) => void openFromLink(id));
   mainWindow.on('closed', () => {
     mainWindow = null;
     peek = null;
@@ -54,7 +95,7 @@ function createWindow() {
 }
 
 function focusMainWindow() {
-  if (!mainWindow) return;
+  if (!mainWindow) return createWindow();
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -66,11 +107,17 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', focusMainWindow);
   app.whenReady().then(() => {
-    registerIpc();
+    registerIpc({ onBackgroundChange: (on) => background.apply(on), takeOpenRequest });
     registerPeekIpc(() => peek);
-    createWindow();
+    background.apply(settings.getBackground());
+    createWindow(startHidden());
     startUpdater(() => mainWindow);
+    // En dev, MINDMAP_PORT permet de tester à côté de l'app installée (qui occupe le port des liens).
+    const port = (!app.isPackaged && Number(process.env.MINDMAP_PORT)) || APP_PORT;
+    startLocalServer(port, (id) => void openFromLink(id));
   });
   app.on('before-quit', () => peek?.flush());
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => {
+    if (!background.isEnabled) app.quit();
+  });
 }

@@ -9,6 +9,8 @@ type StoredSettings = {
   tokenEncrypted?: string;
   connectionName?: string;
   rootPage?: PageRef;
+  /** Lancement au démarrage de Windows + zone de notification. */
+  background?: boolean;
 };
 
 const file = () => path.join(app.getPath('userData'), 'settings.json');
@@ -64,6 +66,8 @@ export const settings = {
 
   getConnectionName: () => read().connectionName ?? null,
   getRootPage: () => read().rootPage ?? null,
+  getBackground: () => read().background === true,
+  setBackground: (on: boolean) => write({ ...read(), background: on }),
 
   setRootPage(page: PageRef | null) {
     const { rootPage: _r, ...rest } = read();

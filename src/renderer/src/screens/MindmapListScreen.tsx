@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { AppError, MindmapSummary } from '@shared/types';
+import type { AppError, MindmapSummary, PageRef } from '@shared/types';
+import { NewMindmapDialog } from './NewMindmapDialog';
 
-type Props = { onAuthError: (e: AppError) => void; onOpen: (m: MindmapSummary) => void };
+type Props = {
+  rootPage: PageRef | null;
+  /** Erreur d'un lien « Ouvrir dans Mindmap » à afficher. */
+  notice: AppError | null;
+  onDismissNotice: () => void;
+  onAuthError: (e: AppError) => void;
+  onOpen: (m: MindmapSummary) => void;
+};
 
 const dateFmt = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 
-export function MindmapListScreen({ onAuthError, onOpen }: Props) {
+export function MindmapListScreen({ rootPage, notice, onDismissNotice, onAuthError, onOpen }: Props) {
   const [items, setItems] = useState<MindmapSummary[] | null>(null);
+  const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
 
@@ -36,7 +45,31 @@ export function MindmapListScreen({ onAuthError, onOpen }: Props) {
         <button onClick={load} disabled={loading}>
           {loading ? 'Actualisation…' : '↻ Actualiser'}
         </button>
+        <button className="primary" onClick={() => setCreating(true)}>
+          + Nouvelle mindmap
+        </button>
       </div>
+
+      {notice && (
+        <div className="alert error">
+          {notice.message}{' '}
+          <button className="link" onClick={onDismissNotice}>
+            Fermer
+          </button>
+        </div>
+      )}
+
+      {creating && (
+        <NewMindmapDialog
+          rootPage={rootPage}
+          onAuthError={onAuthError}
+          onClose={() => setCreating(false)}
+          onCreated={(m) => {
+            setCreating(false);
+            onOpen(m);
+          }}
+        />
+      )}
 
       {error && (
         <div className="alert error">
@@ -53,8 +86,8 @@ export function MindmapListScreen({ onAuthError, onOpen }: Props) {
         <div className="empty">
           <p>Aucune mindmap trouvée.</p>
           <p className="hint">
-            L’app reconnaît une mindmap à sa base « Nœuds » (propriétés Type, X, Y et Liens). La création depuis l’app arrive à une
-            prochaine étape.
+            Crée-en une avec « + Nouvelle mindmap ». L’app reconnaît une mindmap à sa base « Nœuds » (propriétés Type, X, Y et Liens),
+            où qu’elle soit dans les pages partagées avec la connexion.
           </p>
         </div>
       )}

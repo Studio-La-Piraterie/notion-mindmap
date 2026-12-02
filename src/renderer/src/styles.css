@@ -201,3 +201,12 @@ button.tb-item.active { background: color-mix(in srgb, var(--accent) 12%, transp
 .picker-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker-empty { padding: 8px; font-size: 13px; }
 .picker-help { font-size: 12px; }
+
+/* Nouvelle mindmap (étape 8) */
+.picker-backdrop.modal { position: fixed; z-index: 50; }
+.new-mindmap label { font-size: 13px; font-weight: 500; margin-top: 4px; }
+.new-mindmap .place { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-mindmap .picker-list { max-height: 220px; }
+.new-mindmap .hint { margin: 0; }
+label.check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+label.check input { margin-top: 3px; }

@@ -9,6 +9,7 @@ import { NotionService, toAppError } from './notion/service';
 import { openLink } from './open-link';
 import { MAX_LINKS, MAX_NAME } from './notion/writes';
 import { changesSince, mergeChanged, RecentlyTrashed } from './notion/incremental';
+import { cleanMindmapName } from './notion/new-mindmap';
 import { canonicalId, cleanEdgeStyleSet, isBoxSize, isColor, isFontSize, isShape, type NodeStylePatch } from '@shared/styles';
 
 let service: { token: string; api: NotionService } | null = null;
@@ -23,8 +24,12 @@ async function state(): Promise<SettingsState> {
     connectionName: settings.getConnectionName(),
     rootPage: settings.getRootPage(),
     encryptionAvailable: await settings.encryptionAvailable(),
+    background: settings.getBackground(),
   };
 }
+
+/** Appelé quand le réglage « démarrage de Windows » change (installé par le processus principal). */
+let onBackgroundChange: (on: boolean) => void = () => undefined;
 
 async function guard<T>(fn: () => Promise<T>): Promise<Result<T>> {
   try {
@@ -38,6 +43,11 @@ const fail = (code: 'no_token' | 'invalid_input' | 'encryption_unavailable', mes
   ({ ok: false, error: { code, message } }) as const;
 
 async function saveSettings(input: SaveSettingsInput): Promise<Result<SettingsState>> {
+  if (input.background !== undefined) {
+    if (typeof input.background !== 'boolean') return fail('invalid_input', 'Réglage invalide.');
+    settings.setBackground(input.background);
+    onBackgroundChange(input.background);
+  }
   const newToken = input.token?.trim();
   if (newToken !== undefined && newToken !== '') {
     if (!(await settings.encryptionAvailable())) return fail('encryption_unavailable', 'Le chiffrement Windows (safeStorage) est indisponible : impossible d’enregistrer le token en sécurité.');
@@ -71,10 +81,56 @@ async function withToken<T>(fn: (api: NotionService) => Promise<T>): Promise<Res
 
 const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{32,36}$/i.test(v);
 
+/**
+ * Mindmaps créées depuis l'app ces dernières minutes : la recherche Notion ne les voit pas tout de suite
+ * (index en retard d'une dizaine de secondes), on les ajoute à la liste en attendant.
+ */
+const created = new Map<string, { summary: MindmapSummary; at: number }>();
+const CREATED_GRACE_MS = 5 * 60_000;
+
 async function listMindmaps(): Promise<Result<MindmapSummary[]>> {
   const r = await withToken((api) => api.listMindmaps());
-  if (r.ok) cache.setList(r.data);
+  if (!r.ok) return r;
+  const found = new Set(r.data.map((m) => m.dataSourceId));
+  for (const [id, c] of created) {
+    if (found.has(id) || Date.now() - c.at > CREATED_GRACE_MS) created.delete(id);
+    else r.data.unshift(c.summary);
+  }
+  cache.setList(r.data);
   return r;
+}
+
+/** Ajoute (ou remplace) une mindmap dans la liste en cache, en tête. */
+function cacheSummary(m: MindmapSummary) {
+  const list = cache.getList()?.data ?? [];
+  cache.setList([m, ...list.filter((x) => x.dataSourceId !== m.dataSourceId)]);
+}
+
+async function createMindmap(name: unknown, parentPageId: unknown): Promise<Result<MindmapSummary>> {
+  const n = cleanMindmapName(name);
+  if (!n) return fail('invalid_input', 'Donne un nom à la mindmap (200 caractères au plus).');
+  if (!isId(parentPageId)) return fail('invalid_input', 'Choisis la page où créer la mindmap.');
+  const r = await withToken((api) => api.createMindmap(n, parentPageId));
+  if (r.ok) {
+    created.set(r.data.dataSourceId, { summary: r.data, at: Date.now() });
+    cacheSummary(r.data);
+  }
+  return r;
+}
+
+/**
+ * Mindmap d'un lien « Ouvrir dans Mindmap » (ID de sa page conteneur) : d'abord la liste en cache,
+ * sinon lue dans Notion.
+ */
+export async function resolveMindmap(pageId: string): Promise<Result<MindmapSummary>> {
+  const id = canonicalId(pageId) ?? pageId;
+  const known = cache.getList()?.data.find((m) => canonicalId(m.pageId) === id);
+  if (known) return { ok: true, data: known };
+  const r = await withToken((api) => api.findMindmap(id));
+  if (!r.ok) return r;
+  if (!r.data) return { ok: false, error: { code: 'not_found', message: 'Cette page Notion ne contient pas de mindmap (base « Nœuds » introuvable).' } };
+  cacheSummary(r.data);
+  return { ok: true, data: r.data };
 }
 
 /** Dernière lecture de chaque mindmap ouverte (base des relectures rapides). */
@@ -210,14 +266,18 @@ function registerEditing() {
   });
 }
 
-export function registerIpc() {
+export function registerIpc(opts: { onBackgroundChange: (on: boolean) => void; takeOpenRequest: () => Result<MindmapSummary> | null }) {
+  onBackgroundChange = opts.onBackgroundChange;
   registerEditing();
+  ipcMain.handle(CHANNELS.createMindmap, (_e, name: unknown, parent: unknown) => createMindmap(name, parent));
+  ipcMain.handle(CHANNELS.takeOpenRequest, () => opts.takeOpenRequest());
   ipcMain.handle(CHANNELS.getSettings, async (): Promise<Result<SettingsState>> => ({ ok: true, data: await state() }));
   ipcMain.handle(CHANNELS.saveSettings, (_e, input: SaveSettingsInput) => saveSettings(input ?? {}));
   ipcMain.handle(CHANNELS.clearToken, async (): Promise<Result<SettingsState>> => {
     settings.clearToken();
     cache.clear();
     live.clear();
+    created.clear();
     service = null;
     return { ok: true, data: await state() };
   });

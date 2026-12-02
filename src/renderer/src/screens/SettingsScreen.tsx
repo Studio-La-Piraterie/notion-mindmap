@@ -8,14 +8,16 @@ type Props = {
   onDone: () => void;
 };
 
+type Section = 'token' | 'root' | 'background';
+
 export function SettingsScreen({ settings, notice, onChange, onDone }: Props) {
   const [editingToken, setEditingToken] = useState(!settings.hasToken);
   const [token, setToken] = useState('');
   const [rootPage, setRootPage] = useState('');
-  const [busy, setBusy] = useState<'token' | 'root' | null>(null);
-  const [error, setError] = useState<{ section: 'token' | 'root'; error: AppError } | null>(null);
+  const [busy, setBusy] = useState<Section | null>(null);
+  const [error, setError] = useState<{ section: Section; error: AppError } | null>(null);
 
-  async function save(section: 'token' | 'root', input: SaveSettingsInput) {
+  async function save(section: Section, input: SaveSettingsInput) {
     setBusy(section);
     setError(null);
     const r = await window.api.saveSettings(input);
@@ -25,7 +27,7 @@ export function SettingsScreen({ settings, notice, onChange, onDone }: Props) {
     if (section === 'token') {
       setToken('');
       setEditingToken(false);
-    } else {
+    } else if (section === 'root') {
       setRootPage('');
     }
   }
@@ -110,7 +112,10 @@ export function SettingsScreen({ settings, notice, onChange, onDone }: Props) {
 
       <section className="card">
         <h2>Page racine</h2>
-        <p className="hint">Les nouvelles mindmaps seront créées sous cette page. Elle doit être partagée avec la connexion Notion.</p>
+        <p className="hint">
+          Endroit proposé par défaut pour les nouvelles mindmaps (on peut en choisir un autre à la création). Elle doit être partagée avec la
+          connexion Notion.
+        </p>
         {settings.rootPage && (
           <div className="row">
             <span>
@@ -139,6 +144,25 @@ export function SettingsScreen({ settings, notice, onChange, onDone }: Props) {
           </button>
         </form>
         {error?.section === 'root' && <div className="alert error">{error.error.message}</div>}
+      </section>
+
+      <section className="card">
+        <h2>Démarrage</h2>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={settings.background}
+            disabled={busy !== null}
+            onChange={(e) => save('background', { background: e.target.checked })}
+          />
+          Lancer Mindmap au démarrage de Windows et la garder dans la zone de notification
+        </label>
+        <p className="hint">
+          Les liens « Ouvrir dans Mindmap » des pages Notion ne marchent que si l’app tourne. Avec cette option, elle démarre avec
+          Windows sans ouvrir de fenêtre, et fermer la fenêtre la range dans la zone de notification (clic droit sur l’icône →
+          Quitter pour l’arrêter).
+        </p>
+        {error?.section === 'background' && <div className="alert error">{error.error.message}</div>}
       </section>
 
       {settings.hasToken && (

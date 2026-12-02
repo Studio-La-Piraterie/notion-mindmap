@@ -20,7 +20,7 @@ Base « Nœuds » (API `2025-09-03` : une base contient une *data source* ; on m
 | Propriété | Type | Rôle |
 |---|---|---|
 | Nom | Titre | Texte du nœud |
-| Type | Select | `Page` / `Raccourci` |
+| Type | Select | `Page` / `Raccourci` / `Texte` |
 | Cible | URL | Pour un raccourci : la page existante visée |
 | Liens | Relation (vers la même base, `single_property`) | Les flèches (nœud → enfants) ; ajoutée après la création de la base |
 | X, Y | Nombre | Position sur le canva |
@@ -69,7 +69,7 @@ Base « Nœuds » (API `2025-09-03` : une base contient une *data source* ; on m
    - Publier une version : `npm.cmd run dist`, puis créer une release GitHub `vX.Y.Z` avec `release/Mindmap-Setup-X.Y.Z.exe`, son `.blockmap` et `release/latest.yml`.
    - Budget de requêtes (token commun, ~3 req/s) : ~0,2 req/s par personne active, donc ~2 req/s pour 10 personnes actives en même temps ; Notion fait patienter au-delà (réessai automatique du client).
 7. **Raccourcis** *(fait : bouton « + Raccourci » ou touche R → recherche parmi les pages visibles par la connexion (les plus récentes si rien n'est tapé, sans les nœuds de la mindmap ouverte) ; coller un lien Notion donne sa page, un lien web crée un raccourci vers ce lien ; le raccourci prend le titre et l'emoji de la page, devient l'enfant du nœud sélectionné s'il y en a un ; bord en pointillés + ↗ ; double-clic = la page visée dans le panneau (un lien web s'ouvre dans le navigateur) ; supprimer un raccourci ne touche jamais la page visée ; annuler / rétablir comme pour un nœud. Corrigé au passage : un nœud supprimé depuis l'app ne réapparaît plus quelques secondes après — la relecture rapide ignore 2 min les pages que l'app vient de mettre à la corbeille)*
-8. **Nouvelle mindmap** — bouton « + Nouvelle mindmap » : nom + **endroit au choix** (recherche parmi la page racine et toutes ses sous-pages) ; l'app y crée une sous-page au nom de la mindmap (base Nœuds + relation + lien localhost « Ouvrir dans Mindmap ») et l'ouvre. Plusieurs mindmaps à des endroits différents (déjà gérées en lecture : toute base au bon schéma visible par la connexion). Ouverture via le lien localhost ; option de lancement au démarrage de Windows.
+8. **Nouvelle mindmap** *(fait : bouton « + Nouvelle mindmap » → nom + endroit (page racine par défaut, ou recherche parmi les pages partagées avec la connexion, lien collé accepté) ; l'app crée la sous-page 🧠 au nom de la mindmap avec le lien « 🔗 Ouvrir dans Mindmap », la base inline « Nœuds » avec tous ses styles, la relation Liens, et un premier nœud au centre, puis l'ouvre (~2 s, 6 requêtes ; en cas d'échec la page part à la corbeille) ; la recherche Notion ne voit une nouvelle mindmap qu'après ~15 s : la liste la garde en attendant. Serveur local `127.0.0.1:47615`, seulement `GET /open/<id de la page>` avec un en-tête Host localhost : il ramène la fenêtre et ouvre la mindmap (lue dans le cache, sinon dans les blocs de la page) ; un tel lien cliqué dans le panneau Notion fait de même sans passer par le navigateur. Réglages → « Démarrage » : lancement au démarrage de Windows sans fenêtre + icône dans la zone de notification ; fermer la fenêtre la cache, Quitter depuis l'icône)*
 9. **Finitions** — erreurs, hors ligne, raccourcis clavier, installateur (electron-builder).
 
 ## 4. Hors V1

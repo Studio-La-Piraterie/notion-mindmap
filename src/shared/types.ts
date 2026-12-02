@@ -22,6 +22,8 @@ export type SettingsState = {
   connectionName: string | null;
   rootPage: PageRef | null;
   encryptionAvailable: boolean;
+  /** Lancement au démarrage de Windows et icône dans la zone de notification. */
+  background: boolean;
 };
 
 export type SaveSettingsInput = {
@@ -29,6 +31,8 @@ export type SaveSettingsInput = {
   token?: string;
   /** Lien ou ID de la page racine ; '' = l'effacer ; absent = garder. */
   rootPage?: string;
+  /** Activer / couper le lancement au démarrage de Windows ; absent = garder. */
+  background?: boolean;
 };
 
 export type MindmapSummary = {
@@ -116,6 +120,12 @@ export interface MindmapApi {
   /** Liste depuis le cache local (instantané), null si jamais chargée. */
   cachedMindmaps(): Promise<Result<Cached<MindmapSummary[]>>>;
   listMindmaps(): Promise<Result<MindmapSummary[]>>;
+  /** Crée une mindmap (page + base « Nœuds ») sous la page `parentPageId`. */
+  createMindmap(name: string, parentPageId: string): Promise<Result<MindmapSummary>>;
+  /** Mindmap demandée par un lien « Ouvrir dans Mindmap » et pas encore ouverte, sinon null. */
+  takeOpenRequest(): Promise<Result<MindmapSummary> | null>;
+  /** Prévient qu'un lien « Ouvrir dans Mindmap » attend (lire avec takeOpenRequest). */
+  onOpenRequest(listener: () => void): () => void;
   /** Pages visibles par la connexion dont le titre contient `query` (vide : les plus récentes) ; un lien Notion collé donne sa page. */
   searchPages(query: string, excludeDataSourceId?: string): Promise<Result<PageHit[]>>;
   /** Contenu d'une mindmap depuis le cache local, null si jamais chargée. */

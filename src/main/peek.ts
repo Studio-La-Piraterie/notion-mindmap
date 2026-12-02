@@ -5,6 +5,7 @@ import { CHANNELS } from '@shared/channels';
 import { isNotionPageUrl } from '@shared/notion-ids';
 import type { PeekBounds, PeekState } from '@shared/types';
 import { openLink } from './open-link';
+import { openRequestId } from './local-server';
 
 const PARTITION = 'persist:notion';
 const FLUSH_EVERY_MS = 10_000;
@@ -17,8 +18,15 @@ const hostOf = (url: string) => {
   }
 };
 const isNotionHost = (h: string) => /(^|\.)notion\.(so|com)$/i.test(h);
-/** Lien « Ouvrir dans Mindmap » (serveur local de l'app, étape 6). */
+/** Lien « Ouvrir dans Mindmap » (serveur local de l'app) : ouvert directement dans l'app. */
 const isAppLink = (url: string) => /^http:\/\/(localhost|127\.0\.0\.1):47615\//i.test(url);
+const appLinkPageId = (url: string) => {
+  try {
+    return openRequestId(new URL(url).pathname);
+  } catch {
+    return null;
+  }
+};
 
 /** Fenêtres de connexion qu'on laisse s'ouvrir (même session) : Google, Apple, Microsoft, SSO. */
 function isAuthPopup(url: string): boolean {
@@ -42,7 +50,11 @@ export class NotionPeek {
   private visible = false;
   private flushTimer: NodeJS.Timeout | null = null;
 
-  constructor(private readonly window: BrowserWindow) {
+  constructor(
+    private readonly window: BrowserWindow,
+    /** Clic sur un lien « Ouvrir dans Mindmap » dans le panneau : ID de la page conteneur. */
+    private readonly onAppLink: (pageId: string) => void,
+  ) {
     window.on('closed', () => this.dispose());
   }
 
@@ -125,7 +137,10 @@ export class NotionPeek {
     const blockOutside = (e: { preventDefault(): void }, url: string) => {
       // notion:// = Notion qui tente d'ouvrir son app de bureau ; on reste dans le panneau.
       if (/^notion:/i.test(url)) return e.preventDefault();
-      if (isAppLink(url)) return e.preventDefault(); // géré à l'étape 6 (ouvrir une mindmap)
+      if (isAppLink(url)) {
+        e.preventDefault();
+        return this.openAppLink(url);
+      }
       if (/^https?:/i.test(url) && !isNotionHost(hostOf(url)) && !isAuthPopup(url)) {
         e.preventDefault();
         void openLink(url);
@@ -140,10 +155,16 @@ export class NotionPeek {
         return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true, parent: this.window } };
       }
       if (isNotionHost(hostOf(url))) openInPanel(url);
-      else if (!isAppLink(url)) void openLink(url);
+      else if (isAppLink(url)) this.openAppLink(url);
+      else void openLink(url);
       return { action: 'deny' };
     });
     wc.on('did-create-window', (child) => this.guard(child.webContents, openInPanel));
+  }
+
+  private openAppLink(url: string) {
+    const id = appLinkPageId(url);
+    if (id) this.onAppLink(id);
   }
 
   private sendState() {

@@ -5,6 +5,10 @@ export const CHANNELS = {
   clearToken: 'settings:clear-token',
   cachedMindmaps: 'mindmaps:cached',
   listMindmaps: 'mindmaps:list',
+  createMindmap: 'mindmaps:create',
+  takeOpenRequest: 'mindmaps:take-open-request',
+  /** Événement main → interface : un lien « Ouvrir dans Mindmap » a été cliqué. */
+  openRequestEvent: 'mindmaps:open-request',
   searchPages: 'pages:search',
   cachedMindmap: 'mindmap:cached',
   fetchMindmap: 'mindmap:fetch',

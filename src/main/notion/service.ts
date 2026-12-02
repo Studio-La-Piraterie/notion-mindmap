@@ -4,6 +4,7 @@ import {
   APIResponseError,
   Client,
   ClientErrorCode,
+  isFullDatabase,
   isFullDataSource,
   isFullPage,
   isNotionClientError,
@@ -17,6 +18,7 @@ import { isMindmapSchema, type SchemaProperty } from './schema';
 import { pageToNode, type RawPage } from './nodes';
 import { applyLinkDelta, edgeStylesProps, linksProps, MAX_LINKS, newNodeProps, nodeStyleProps, positionProps, titleProps } from './writes';
 import { planStyleSchema } from './style-schema';
+import { linksProperty, MINDMAP_ICON, newNodesProperties, NODES_DB_TITLE, OPEN_LINK_LABEL, openLinkUrl } from './new-mindmap';
 import { mergeEdgeStyles, type ColorName, type EdgeStyleSet, type NodeStylePatch } from '@shared/styles';
 
 export function pageTitle(page: PageObjectResponse): string {
@@ -38,6 +40,21 @@ export function isPageHit(page: PageObjectResponse, excludeDataSourceId?: string
 }
 
 const SEARCH_LIMIT = 20;
+
+/** Résumé d'une mindmap : sa page conteneur et sa base « Nœuds ». */
+function mindmapSummary(page: PageObjectResponse, ds: DataSourceObjectResponse, databaseId: string): MindmapSummary {
+  return {
+    pageId: page.id,
+    title: pageTitle(page),
+    icon: pageIcon(page),
+    url: pageAppUrl(page.id),
+    databaseId,
+    dataSourceId: ds.id,
+    lastEditedTime: [page.last_edited_time, ds.last_edited_time].sort().at(-1)!,
+  };
+}
+
+const text = (content: string, url?: string) => ({ type: 'text', text: { content, link: url ? { url } : null } });
 
 export class NotionService {
   private readonly client: Client;
@@ -119,21 +136,71 @@ export class NotionService {
       try {
         const page = await this.client.pages.retrieve({ page_id: ds.database_parent.page_id });
         if (!isFullPage(page) || page.in_trash) continue;
-        result.push({
-          pageId: page.id,
-          title: pageTitle(page),
-          icon: pageIcon(page),
-          url: pageAppUrl(page.id),
-          databaseId: ds.parent.database_id,
-          dataSourceId: ds.id,
-          lastEditedTime: [page.last_edited_time, ds.last_edited_time].sort().at(-1)!,
-        });
+        result.push(mindmapSummary(page, ds, ds.parent.database_id));
       } catch (e) {
         if (toAppError(e).code === 'not_found') continue; // page conteneur non partagée : on l'ignore
         throw e;
       }
     }
     return result.sort((a, b) => b.lastEditedTime.localeCompare(a.lastEditedTime));
+  }
+
+  /**
+   * Mindmap d'une page conteneur (lien « Ouvrir dans Mindmap ») : la première base « Nœuds » parmi ses blocs.
+   * Null si la page n'en contient pas.
+   */
+  async findMindmap(pageId: string): Promise<MindmapSummary | null> {
+    const page = await this.client.pages.retrieve({ page_id: pageId });
+    if (!isFullPage(page) || page.in_trash) return null;
+    let cursor: string | undefined;
+    do {
+      const res = await this.client.blocks.children.list({ block_id: page.id, start_cursor: cursor, page_size: 100 });
+      for (const b of res.results) {
+        if (!('type' in b) || b.type !== 'child_database' || b.in_trash) continue;
+        const db = await this.client.databases.retrieve({ database_id: b.id });
+        if (!isFullDatabase(db)) continue;
+        for (const ref of db.data_sources) {
+          const ds = await this.client.dataSources.retrieve({ data_source_id: ref.id });
+          if (isFullDataSource(ds) && isMindmapSchema(ds.id, ds.properties as Record<string, SchemaProperty>)) return mindmapSummary(page, ds, db.id);
+        }
+      }
+      cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
+    } while (cursor);
+    return null;
+  }
+
+  /**
+   * Crée une mindmap sous `parentPageId` : page conteneur (lien « Ouvrir dans Mindmap » + base « Nœuds » inline),
+   * relation Liens, puis un premier nœud au nom de la mindmap. En cas d'échec en cours de route, la page
+   * conteneur part à la corbeille (rien de cassé ne reste dans Notion).
+   */
+  async createMindmap(name: string, parentPageId: string): Promise<MindmapSummary> {
+    const page = await this.client.pages.create({
+      parent: { type: 'page_id', page_id: parentPageId },
+      icon: { type: 'emoji', emoji: MINDMAP_ICON as never },
+      properties: { title: { title: [text(name)] } } as never,
+    });
+    try {
+      await this.client.blocks.children.append({
+        block_id: page.id,
+        children: [{ type: 'paragraph', paragraph: { rich_text: [text(OPEN_LINK_LABEL, openLinkUrl(page.id))] } }] as never,
+      });
+      const db = await this.client.databases.create({
+        parent: { type: 'page_id', page_id: page.id },
+        is_inline: true,
+        title: [text(NODES_DB_TITLE)] as never,
+        initial_data_source: { properties: newNodesProperties() as never },
+      });
+      if (!isFullDatabase(db) || !db.data_sources[0]) throw new Error('Réponse partielle à la création de la base « Nœuds »');
+      const dsId = db.data_sources[0].id;
+      const ds = await this.client.dataSources.update({ data_source_id: dsId, properties: linksProperty(dsId) as never });
+      if (!isFullPage(page) || !isFullDataSource(ds)) throw new Error('Réponse partielle à la création de la mindmap');
+      await this.createNode({ dataSourceId: dsId, name, x: 0, y: 0 });
+      return mindmapSummary(page, ds, db.id);
+    } catch (e) {
+      await this.client.pages.update({ page_id: page.id, in_trash: true }).catch(() => undefined);
+      throw e;
+    }
   }
 
   // --- Écriture (étape 3) ---------------------------------------------------------------

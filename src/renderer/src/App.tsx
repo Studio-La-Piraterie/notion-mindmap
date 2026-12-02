@@ -10,6 +10,8 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ name: 'loading' });
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [notice, setNotice] = useState<AppError | null>(null);
+  /** Lien « Ouvrir dans Mindmap » qui n'a pas pu aboutir. */
+  const [linkError, setLinkError] = useState<AppError | null>(null);
   /** Nouvelle version téléchargée en arrière-plan. */
   const [update, setUpdate] = useState<string | null>(null);
 
@@ -22,7 +24,8 @@ export function App() {
     window.api.getSettings().then((r) => {
       if (!r.ok) return setNotice(r.error);
       setSettings(r.data);
-      setScreen(r.data.hasToken ? { name: 'list' } : { name: 'settings' });
+      // Un lien « Ouvrir dans Mindmap » a pu ouvrir une mindmap pendant le chargement : on la garde.
+      setScreen((s) => (s.name !== 'loading' ? s : r.data.hasToken ? { name: 'list' } : { name: 'settings' }));
     });
   }, []);
 
@@ -36,6 +39,23 @@ export function App() {
     setSettings(s);
     setNotice(null);
   }, []);
+
+  // Liens « Ouvrir dans Mindmap » (depuis Notion, le navigateur ou le panneau).
+  useEffect(() => {
+    const take = async () => {
+      const r = await window.api.takeOpenRequest();
+      if (!r) return;
+      if (r.ok) {
+        setLinkError(null);
+        return setScreen({ name: 'mindmap', mindmap: r.data });
+      }
+      if (r.error.code === 'unauthorized' || r.error.code === 'no_token') return onAuthError(r.error);
+      setLinkError(r.error);
+      setScreen({ name: 'list' });
+    };
+    void take();
+    return window.api.onOpenRequest(() => void take());
+  }, [onAuthError]);
 
   const showList = useCallback(() => setScreen({ name: 'list' }), []);
   const openMindmap = useCallback((mindmap: MindmapSummary) => setScreen({ name: 'mindmap', mindmap }), []);
@@ -70,7 +90,15 @@ export function App() {
           {screen.name === 'settings' && settings && (
             <SettingsScreen settings={settings} notice={notice} onChange={onSettingsChange} onDone={showList} />
           )}
-          {screen.name === 'list' && <MindmapListScreen onAuthError={onAuthError} onOpen={openMindmap} />}
+          {screen.name === 'list' && (
+            <MindmapListScreen
+              rootPage={settings?.rootPage ?? null}
+              notice={linkError}
+              onDismissNotice={() => setLinkError(null)}
+              onAuthError={onAuthError}
+              onOpen={openMindmap}
+            />
+          )}
         </main>
       )}
     </div>
