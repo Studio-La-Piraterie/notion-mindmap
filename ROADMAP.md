@@ -11,10 +11,12 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 - **Hors ligne** : les modifications attendent le retour du réseau (ou de Notion) et partent toutes seules ; badge « Hors ligne · N modifications en attente ».
 - Fermer l'app avec des modifications pas encore écrites demande « Attendre » ou « Quitter quand même ».
 - Raccourcis : **Ctrl+A** tout sélectionner, **Échap** tout désélectionner.
+- Messages d'erreur plus clairs : page mise à la corbeille par quelqu'un d'autre, conflit avec une autre modification (réessayée toute seule), erreur interne ou réponse inattendue de Notion.
+- Correctif : après F2, le nom tapé tout de suite va bien dans le champ, même si la fenêtre vient de revenir au premier plan.
 
 ## À venir
 
-- Suite des finitions : autres messages d'erreur, raccourcis clavier.
+- Suite des finitions selon les retours.
 
 ## Hors V1
 

@@ -136,19 +136,20 @@ type NameInputProps = { initial: string; text: boolean; onCommit: (v: string, ne
 function NameInput({ initial, text, onCommit, onCancel }: NameInputProps) {
   const done = useRef(false);
   const ref = useRef<HTMLInputElement>(null);
-  // React Flow garde un nouveau nœud invisible tant qu'il n'est pas mesuré : autoFocus échoue, on réessaie quelques images.
+  // React Flow garde un nouveau nœud invisible tant qu'il n'est pas mesuré : autoFocus échoue, on réessaie
+  // (minuteur plutôt qu'images : celles-ci s'arrêtent quand la fenêtre est cachée par une autre).
   useEffect(() => {
-    let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let tries = 0;
     const focus = () => {
       const el = ref.current;
       if (!el || document.activeElement === el) return;
       el.focus();
       el.select();
-      if (document.activeElement !== el && ++tries < 30) frame = requestAnimationFrame(focus);
+      if (document.activeElement !== el && ++tries < 100) timer = setTimeout(focus, 15);
     };
     focus();
-    return () => cancelAnimationFrame(frame);
+    return () => clearTimeout(timer);
   }, []);
   const finish = (f: () => void) => {
     if (done.current) return;

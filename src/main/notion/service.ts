@@ -3,15 +3,13 @@ import {
   APIErrorCode,
   APIResponseError,
   Client,
-  ClientErrorCode,
   isFullDatabase,
   isFullDataSource,
   isFullPage,
-  isNotionClientError,
   type DataSourceObjectResponse,
   type PageObjectResponse,
 } from '@notionhq/client';
-import type { AppError, MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodePosition, PageHit, PageRef, PlaceHit, PlaceNode } from '@shared/types';
+import type { MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodePosition, PageHit, PageRef, PlaceHit, PlaceNode } from '@shared/types';
 import { pageAppUrl, parsePageId } from '@shared/notion-ids';
 import { rateLimitedFetch } from './rate-limit';
 import { isMindmapSchema, type SchemaProperty } from './schema';
@@ -38,7 +36,7 @@ import {
 } from '@shared/props';
 import { existsSync } from 'node:fs';
 import type { ImageSource } from '../images';
-import { NOT_SHARED } from '@shared/help';
+import { toAppError } from './errors';
 import { addOptionsUpdate, newPropConfig, readSchema, SYSTEM_PROPS, valuePayload, type RawProp } from './props-schema';
 
 /**
@@ -665,33 +663,4 @@ export class NotionMindmapReader {
     } while (cursor);
     return ids;
   }
-}
-
-/** Traduit une erreur (API Notion, réseau…) en erreur présentable à l'utilisateur. */
-export function toAppError(e: unknown): AppError {
-  if (APIResponseError.isAPIResponseError(e)) {
-    switch (e.code) {
-      case APIErrorCode.Unauthorized:
-        return { code: 'unauthorized', message: 'Token Notion invalide, expiré ou révoqué.' };
-      case APIErrorCode.RestrictedResource:
-        return { code: 'unauthorized', message: 'La connexion Notion n’a pas les droits nécessaires (lecture, modification, insertion de contenu).' };
-      case APIErrorCode.ObjectNotFound:
-        return { code: 'not_found', message: NOT_SHARED };
-      case APIErrorCode.RateLimited:
-      case APIErrorCode.ServiceOverload:
-      case APIErrorCode.ServiceUnavailable:
-        return { code: 'busy', message: 'Notion est surchargé ou indisponible pour le moment.' };
-      case APIErrorCode.GatewayTimeout:
-        return { code: 'timeout', message: 'Notion ne répond pas (délai dépassé).' };
-      default:
-        return { code: 'unknown', message: `Erreur Notion (${e.code}) : ${e.message}` };
-    }
-  }
-  if (isNotionClientError(e) && e.code === ClientErrorCode.RequestTimeout) {
-    return { code: 'timeout', message: 'Notion ne répond pas (délai dépassé).' };
-  }
-  if (e instanceof TypeError && /fetch failed|network/i.test(e.message)) {
-    return { code: 'network', message: 'Impossible de joindre Notion. Vérifie ta connexion Internet.' };
-  }
-  return { code: 'unknown', message: e instanceof Error ? e.message : String(e) };
 }
