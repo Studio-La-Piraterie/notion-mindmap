@@ -30,6 +30,15 @@ const api: MindmapApi = {
   restoreNodes: (ids) => ipcRenderer.invoke(CHANNELS.restoreNodes, ids),
   styleNodes: (dataSourceId, patches) => ipcRenderer.invoke(CHANNELS.styleNodes, dataSourceId, patches),
   patchEdgeStyles: (dsId, id, set) => ipcRenderer.invoke(CHANNELS.patchEdgeStyles, dsId, id, set),
+  setNodeValues: (dsId, id, values) => ipcRenderer.invoke(CHANNELS.setNodeValues, dsId, id, values),
+  addProperty: (dsId, name, type) => ipcRenderer.invoke(CHANNELS.addProperty, dsId, name, type),
+  updateProperty: (dsId, name, change) => ipcRenderer.invoke(CHANNELS.updateProperty, dsId, name, change),
+  deleteProperty: (dsId, name) => ipcRenderer.invoke(CHANNELS.deleteProperty, dsId, name),
+  onImagesUpdated: (listener) => {
+    const handler = (_e: unknown, dsId: string) => listener(dsId);
+    ipcRenderer.on(CHANNELS.imagesUpdatedEvent, handler);
+    return () => ipcRenderer.removeListener(CHANNELS.imagesUpdatedEvent, handler);
+  },
   peekOpen: (url, bounds) => ipcRenderer.invoke(CHANNELS.peekOpen, url, bounds),
   peekBounds: (bounds) => ipcRenderer.invoke(CHANNELS.peekBounds, bounds),
   peekClose: () => ipcRenderer.invoke(CHANNELS.peekClose),

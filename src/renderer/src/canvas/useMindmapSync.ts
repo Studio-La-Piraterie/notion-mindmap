@@ -62,7 +62,9 @@ export function useMindmapSync(dataSourceId: string, onAuthError: (e: AppError) 
       // Modifiée localement pendant la lecture, ou interaction en cours : on garde l'écran, la prochaine lecture rattrapera.
       // Rien de changé : on ne redessine pas le canva.
       const fresh = gen === generation.current && holds.current === 0 && pending.current === 0;
-      if (fresh && JSON.stringify(r.data.nodes) !== JSON.stringify(dataRef.current?.nodes)) setData(r.data);
+      const changed =
+        JSON.stringify(r.data.nodes) !== JSON.stringify(dataRef.current?.nodes) || JSON.stringify(r.data.schema) !== JSON.stringify(dataRef.current?.schema);
+      if (fresh && changed) setData(r.data);
       setSync(lastError.current ? { status: 'error', error: lastError.current } : { status: 'ok', at: new Date(r.data.fetchedAt) });
       lastError.current = null;
     } else if (r.error.code === 'unauthorized' || r.error.code === 'no_token') {

@@ -23,6 +23,12 @@ export const CHANNELS = {
   restoreNodes: 'node:restore',
   styleNodes: 'node:style',
   patchEdgeStyles: 'node:edge-styles',
+  setNodeValues: 'node:values',
+  addProperty: 'props:add',
+  updateProperty: 'props:update',
+  deleteProperty: 'props:delete',
+  /** Événement main → interface : images de nœuds lues. */
+  imagesUpdatedEvent: 'images:updated',
   peekOpen: 'peek:open',
   peekBounds: 'peek:bounds',
   peekClose: 'peek:close',

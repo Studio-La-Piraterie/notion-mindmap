@@ -3,7 +3,9 @@
 // annuler ne défait pas ce qu'on a modifié ailleurs entre-temps. Fonctions pures, testées.
 import type { MindmapData, MindmapNode, NodePosition } from '@shared/types';
 import type { EdgeStyle, NodeStyle, NodeStylePatch } from '@shared/styles';
+import type { PropValue } from '@shared/props';
 import { moveNodes, removeNodes, renameNode } from './editing';
+import { setNodeValues, withNewOptions } from './card';
 
 export type Op =
   | { t: 'rename'; id: string; name: string }
@@ -13,7 +15,9 @@ export type Op =
   /** Style de flèches sortantes de `id`, par cible ; null = style par défaut. */
   | { t: 'edgeStyles'; id: string; set: Record<string, EdgeStyle | null> }
   | { t: 'trash'; ids: string[] }
-  | { t: 'restore'; ids: string[] };
+  | { t: 'restore'; ids: string[] }
+  /** Valeurs de la fiche (Description, Tags, propriétés de l'app), par nom de propriété. */
+  | { t: 'values'; id: string; values: Record<string, PropValue> };
 
 /** Une action de l'utilisateur, dans les deux sens. */
 export type Step = { undo: Op[]; redo: Op[] };
@@ -27,6 +31,7 @@ const STYLE_KEYS = ['color', 'shape', 'width', 'height', 'fontSize'] as const;
 export function mapOpIds(op: Op, f: (id: string) => string): Op {
   switch (op.t) {
     case 'rename':
+    case 'values':
       return { ...op, id: f(op.id) };
     case 'move':
       return { ...op, positions: op.positions.map((p) => ({ ...p, id: f(p.id) })) };
@@ -50,6 +55,8 @@ export function opPatch(op: Op, graveyard: ReadonlyMap<string, MindmapNode>): Pa
   switch (op.t) {
     case 'rename':
       return renameNode(op.id, op.name);
+    case 'values':
+      return (d) => setNodeValues(op.id, op.values)(d.schema ? { ...d, schema: withNewOptions(d.schema, op.values) } : d);
     case 'move':
       return moveNodes(op.positions);
     case 'style': {
@@ -154,6 +161,7 @@ export function opNodeIds(op: Op): string[] {
     case 'rename':
     case 'links':
     case 'edgeStyles':
+    case 'values':
       return [op.id];
     case 'move':
       return op.positions.map((p) => p.id);

@@ -11,6 +11,8 @@ import { MAX_LINKS, MAX_NAME } from './notion/writes';
 import { changesSince, mergeChanged, RecentlyTrashed } from './notion/incremental';
 import { cleanMindmapName } from './notion/new-mindmap';
 import { canonicalId, cleanEdgeStyleSet, isBoxSize, isColor, isFontSize, isShape, type NodeStylePatch } from '@shared/styles';
+import { attachImages, clearImages, scheduleImages } from './images';
+import { MAX_PROP_NAME, PROP_TYPES, type MindmapSchema, type PropType } from '@shared/props';
 
 let service: { token: string; api: NotionService } | null = null;
 function notion(token: string): NotionService {
@@ -55,6 +57,7 @@ async function saveSettings(input: SaveSettingsInput): Promise<Result<SettingsSt
     if (!name.ok) return name;
     await settings.setToken(newToken, name.data);
     cache.clear();
+    clearImages();
   }
 
   if (input.rootPage !== undefined) {
@@ -166,14 +169,18 @@ async function fetchMindmap(dataSourceId: unknown, full: unknown): Promise<Resul
   if (!isId(dataSourceId)) return fail('invalid_input', 'Identifiant de mindmap invalide.');
   const prev = live.get(dataSourceId);
   const quick = full !== true && prev && Date.now() - prev.fullAt < FULL_EVERY_MS;
+  let source: NotionService | null = null;
   const r = await withToken(async (api): Promise<MindmapData> => {
+    source = api;
     if (!quick) return api.loadMindmap(dataSourceId);
     const changed = await api.loadChanges(dataSourceId, changesSince(prev.data.nodes, prev.data.fetchedAt));
-    return { dataSourceId, nodes: mergeChanged(prev.data.nodes, changed), fetchedAt: new Date().toISOString() };
+    return { dataSourceId, nodes: mergeChanged(prev.data.nodes, changed), schema: prev.data.schema, fetchedAt: new Date().toISOString() };
   });
   if (!r.ok) return r;
   r.data.nodes = trashed.filter(r.data.nodes);
-  const same = prev && JSON.stringify(prev.data.nodes) === JSON.stringify(r.data.nodes);
+  attachImages(r.data.nodes);
+  if (source) scheduleImages(dataSourceId, r.data.nodes, (source as NotionService).imageSource);
+  const same = prev && JSON.stringify(prev.data.nodes) === JSON.stringify(r.data.nodes) && JSON.stringify(prev.data.schema) === JSON.stringify(r.data.schema);
   live.set(dataSourceId, { data: r.data, fullAt: quick ? prev.fullAt : Date.now() });
   if (!same) cache.setMindmap(r.data);
   return r;
@@ -230,6 +237,19 @@ function isStylePatch(v: unknown): v is NodeStylePatch {
 
 const MAX_STYLES_JSON = 50_000;
 
+const isPropName = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= MAX_PROP_NAME;
+const isPropType = (v: unknown): v is PropType => (PROP_TYPES as readonly unknown[]).includes(v);
+
+/** Schéma changé depuis l'app : la dernière lecture le garde (les relectures rapides ne relisent pas le schéma). */
+function rememberSchema(dataSourceId: string, r: Result<MindmapSchema>): Result<MindmapSchema> {
+  const entry = live.get(dataSourceId);
+  if (r.ok && entry) {
+    entry.data = { ...entry.data, schema: r.data };
+    cache.setMindmap(entry.data);
+  }
+  return r;
+}
+
 function registerEditing() {
   ipcMain.handle(CHANNELS.styleNodes, async (_e, dsId: unknown, patches: unknown): Promise<Result<void>> => {
     if (!isId(dsId) || !Array.isArray(patches) || patches.length > 500 || !patches.every(isStylePatch)) return badInput('style invalide');
@@ -240,6 +260,33 @@ function registerEditing() {
     const clean = cleanEdgeStyleSet(set);
     if (JSON.stringify(clean).length > MAX_STYLES_JSON) return badInput('trop de styles de flèches sur ce nœud');
     return withToken((api) => api.patchEdgeStyles(dsId, canonicalId(id) ?? id, clean));
+  });
+  ipcMain.handle(CHANNELS.setNodeValues, async (_e, dsId: unknown, id: unknown, values: unknown): Promise<Result<MindmapSchema>> => {
+    const v = values as Record<string, unknown> | null;
+    if (!isId(dsId) || !isId(id) || !v || typeof v !== 'object' || Array.isArray(v)) return badInput('valeurs invalides');
+    const keys = Object.keys(v);
+    if (!keys.length || keys.length > 50 || !keys.every(isPropName)) return badInput('valeurs invalides');
+    return rememberSchema(dsId, await withToken((api) => api.setNodeValues(dsId, id, v)));
+  });
+  ipcMain.handle(CHANNELS.addProperty, async (_e, dsId: unknown, name: unknown, type: unknown): Promise<Result<MindmapSchema>> => {
+    if (!isId(dsId) || !isPropName(name) || !isPropType(type)) return badInput('propriété invalide');
+    return rememberSchema(dsId, await withToken((api) => api.addProperty(dsId, name, type)));
+  });
+  ipcMain.handle(CHANNELS.updateProperty, async (_e, dsId: unknown, name: unknown, change: unknown): Promise<Result<MindmapSchema>> => {
+    const c = change as { rename?: unknown; hidden?: unknown } | null;
+    if (!isId(dsId) || !isPropName(name) || !c || typeof c !== 'object') return badInput('propriété invalide');
+    if ((c.rename !== undefined && !isPropName(c.rename)) || (c.hidden !== undefined && typeof c.hidden !== 'boolean')) return badInput('propriété invalide');
+    const clean = { rename: c.rename as string | undefined, hidden: c.hidden as boolean | undefined };
+    const r = rememberSchema(dsId, await withToken((api) => api.updateProperty(dsId, name, clean)));
+    // Renommée : les valeurs des nœuds sont rangées sous l'ancien nom, la prochaine lecture est complète.
+    if (r.ok && clean.rename !== undefined) for (const entry of live.values()) entry.fullAt = 0;
+    return r;
+  });
+  ipcMain.handle(CHANNELS.deleteProperty, async (_e, dsId: unknown, name: unknown): Promise<Result<MindmapSchema>> => {
+    if (!isId(dsId) || !isPropName(name)) return badInput('propriété invalide');
+    const r = rememberSchema(dsId, await withToken((api) => api.deleteProperty(dsId, name)));
+    if (r.ok) for (const entry of live.values()) entry.fullAt = 0;
+    return r;
   });
   ipcMain.handle(CHANNELS.createNode, (_e, input: unknown) => createNode(input));
   ipcMain.handle(CHANNELS.renameNode, async (_e, id: unknown, name: unknown): Promise<Result<void>> => {
@@ -301,6 +348,7 @@ export function registerIpc(opts: { onBackgroundChange: (on: boolean) => void; t
   ipcMain.handle(CHANNELS.clearToken, async (): Promise<Result<SettingsState>> => {
     settings.clearToken();
     cache.clear();
+    clearImages();
     live.clear();
     created.clear();
     placeCache.clear();

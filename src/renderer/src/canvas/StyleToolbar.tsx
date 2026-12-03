@@ -108,6 +108,9 @@ export type NodeToolbarActions = {
   open(): void;
   rename(): void;
   remove(): void;
+  /** Ouvre / ferme le panneau Propriétés (nœud Page seul). */
+  properties?: () => void;
+  propertiesOpen?: boolean;
 };
 
 export function NodeStyleToolbar({ nodes, actions }: { nodes: MindFlowNode[]; actions: NodeToolbarActions }) {
@@ -201,6 +204,13 @@ export function NodeStyleToolbar({ nodes, actions }: { nodes: MindFlowNode[]; ac
             <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
               <rect x="3" y="4" width="14" height="12" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
               <path d="M11 4v12" stroke="currentColor" strokeWidth="1.6" />
+            </svg>
+          </ToolButton>
+        )}
+        {actions.properties && (
+          <ToolButton title="Propriétés (P)" active={actions.propertiesOpen} onClick={actions.properties}>
+            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
+              <path d="M3 5h3M3 10h3M3 15h3M9 5h8M9 10h8M9 15h5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
             </svg>
           </ToolButton>
         )}

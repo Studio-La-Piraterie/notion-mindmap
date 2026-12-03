@@ -11,6 +11,7 @@ import { APP_PORT } from './notion/new-mindmap';
 import { openLink } from './open-link';
 import { NotionPeek, registerPeekIpc } from './peek';
 import { startUpdater } from './updater';
+import { handleImageProtocol, onImagesChanged, registerImageScheme } from './images';
 
 // Même dossier de données en dev et une fois installée (réglages, token chiffré) : %APPDATA%/notion-mindmap
 // En dev seulement, MINDMAP_USER_DATA permet de lancer une seconde instance de test à côté de l'app installée.
@@ -102,11 +103,14 @@ function focusMainWindow() {
 }
 
 // Une seule instance : un second lancement ramène la fenêtre existante au premier plan.
+registerImageScheme();
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', focusMainWindow);
   app.whenReady().then(() => {
+    handleImageProtocol();
+    onImagesChanged((id) => mainWindow?.webContents.send(CHANNELS.imagesUpdatedEvent, id));
     registerIpc({ onBackgroundChange: (on) => background.apply(on), takeOpenRequest });
     registerPeekIpc(() => peek);
     background.apply(settings.getBackground());

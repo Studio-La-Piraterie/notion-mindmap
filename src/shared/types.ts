@@ -1,5 +1,6 @@
 // Types partagés entre le processus principal, le preload et l'interface.
 import type { ColorName, EdgeStyles, EdgeStyleSet, NodeShape, NodeStylePatch } from './styles';
+import type { MindmapSchema, PropType, PropValue } from './props';
 
 /** Codes d'erreur que l'interface sait présenter. */
 export type ErrorCode =
@@ -73,6 +74,13 @@ export type MindmapNode = {
   edgeStyles?: EdgeStyles;
   /** IDs des nœuds enfants (relation Liens). */
   links: string[];
+  // Fiche (étape 9) : optionnels, car absents d'un cache plus ancien.
+  description?: string | null;
+  tags?: string[];
+  /** Valeurs des autres propriétés de la base, par nom (seules celles du schéma de l'app s'affichent). */
+  props?: Record<string, PropValue>;
+  /** Première image de la page (cache local de l'app), null si aucune. */
+  image?: string | null;
   icon: string | null;
   url: string;
   lastEditedTime: string;
@@ -81,6 +89,8 @@ export type MindmapNode = {
 export type MindmapData = {
   dataSourceId: string;
   nodes: MindmapNode[];
+  /** Options de Tags et propriétés de l'app (lu à chaque relecture complète). */
+  schema?: MindmapSchema;
   /** Date de la dernière lecture réussie depuis Notion (ISO). */
   fetchedAt: string;
 };
@@ -169,6 +179,14 @@ export interface MindmapApi {
   styleNodes(dataSourceId: string, patches: NodeStylePatch[]): Promise<Result<void>>;
   /** Change le style de certaines flèches sortantes d'un nœud (relu dans Notion juste avant). */
   patchEdgeStyles(dataSourceId: string, pageId: string, set: EdgeStyleSet): Promise<Result<void>>;
+  /** Description, Tags ou propriétés de l'app d'un nœud (par nom ; les options inconnues sont ajoutées). */
+  setNodeValues(dataSourceId: string, pageId: string, values: Record<string, PropValue>): Promise<Result<MindmapSchema>>;
+  /** Propriétés de l'app : ajouter, renommer / masquer, supprimer. Renvoient le schéma à jour. */
+  addProperty(dataSourceId: string, name: string, type: PropType): Promise<Result<MindmapSchema>>;
+  updateProperty(dataSourceId: string, name: string, change: { rename?: string; hidden?: boolean }): Promise<Result<MindmapSchema>>;
+  deleteProperty(dataSourceId: string, name: string): Promise<Result<MindmapSchema>>;
+  /** Prévient que des images de nœuds ont été lues (relire la mindmap pour les afficher). */
+  onImagesUpdated(listener: (dataSourceId: string) => void): () => void;
 
   // Panneau Notion (side peek).
   /** Ouvre une page Notion dans le panneau ; false si le lien n'est pas une page Notion. */

@@ -3,6 +3,8 @@ import { Handle, NodeResizer, Position, useConnection, type NodeProps, type Resi
 import { DEFAULT_FONT_SIZE, DEFAULT_TEXT_FONT_SIZE, type NodeShape } from '@shared/styles';
 import type { MindFlowNode } from './flow';
 import { DEFAULT_STICKY, PALETTE } from './palette';
+import type { MindmapSchema } from '@shared/props';
+import { cardView, chipBackground, hasCardContent, isCardNode, type CardView } from './card';
 
 /** Actions de l'éditeur accessibles depuis un nœud (saisie du nom, redimensionnement). */
 export type NodeEditor = {
@@ -12,6 +14,8 @@ export type NodeEditor = {
   cancelEdit(id: string): void;
   resizeStart(): void;
   resizeEnd(id: string, box: ResizeParams): void;
+  /** Options de Tags et propriétés de l'app (fiches). */
+  schema?: MindmapSchema;
 };
 export const NodeEditorContext = createContext<NodeEditor | null>(null);
 
@@ -21,7 +25,7 @@ export const POLYGONS: Partial<Record<NodeShape, [number, number][]>> = {
   hexagon: [[22, 0], [78, 0], [100, 50], [78, 100], [22, 100], [0, 50]],
 };
 
-export function MindNode({ data, selected, width }: NodeProps<MindFlowNode>) {
+export function MindNode({ data, selected }: NodeProps<MindFlowNode>) {
   const editor = useContext(NodeEditorContext);
   const connecting = useConnection((c) => c.inProgress);
   const n = data.node;
@@ -30,6 +34,9 @@ export function MindNode({ data, selected, width }: NodeProps<MindFlowNode>) {
   const shortcut = n.kind === 'shortcut';
   const polygon = POLYGONS[shape];
   const swatch = n.color ? PALETTE[n.color] : null;
+  // Fiche (comme une carte de galerie Notion) : seulement si quelque chose est rempli.
+  const view = isCardNode(n) && !data.editing ? cardView(n, editor?.schema) : null;
+  const card = view && hasCardContent(view) ? view : null;
 
   const style: CSSProperties & Record<string, string | number> = {
     fontSize: n.fontSize ?? (text ? DEFAULT_TEXT_FONT_SIZE : DEFAULT_FONT_SIZE),
@@ -48,7 +55,9 @@ export function MindNode({ data, selected, width }: NodeProps<MindFlowNode>) {
     `shape-${shape}`,
     text && 'text-node',
     polygon && 'polygon',
-    width && 'sized',
+    card && 'card-node',
+    // Taille fixée par l'utilisateur (la largeur que React Flow passe au composant est aussi celle mesurée).
+    n.width && n.height && 'sized',
     shortcut && 'shortcut',
     selected && 'selected',
     data.pending && 'pending',
@@ -74,6 +83,7 @@ export function MindNode({ data, selected, width }: NodeProps<MindFlowNode>) {
       {/* Cible : tout le nœud, actif seulement pendant qu'on tire une flèche. Source : le point à droite. */}
       <Handle type="target" position={Position.Left} className="drop-handle" isConnectableStart={false} />
       <Handle type="source" position={Position.Right} className="link-handle" title="Tirer pour relier à un autre nœud" />
+      {card?.image && <img className="card-image" src={card.image} alt="" draggable={false} />}
       <div className="mind-content">
         {n.icon && !text && <span className="mind-icon">{n.icon}</span>}
         {data.editing && editor ? (
@@ -83,6 +93,30 @@ export function MindNode({ data, selected, width }: NodeProps<MindFlowNode>) {
         )}
         {shortcut && <span className="mind-shortcut">↗</span>}
       </div>
+      {card && <CardDetails view={card} />}
+    </div>
+  );
+}
+
+function CardDetails({ view }: { view: CardView }) {
+  if (!view.description && !view.chips.length && !view.fields.length) return null;
+  return (
+    <div className="card-details">
+      {view.description && <div className="card-desc">{view.description}</div>}
+      {view.chips.length > 0 && (
+        <div className="card-chips">
+          {view.chips.map((c, i) => (
+            <span key={i} className="chip" style={{ background: chipBackground(c.color) }}>
+              <span className="chip-label">{c.label}</span>
+            </span>
+          ))}
+        </div>
+      )}
+      {view.fields.map((f) => (
+        <div key={f.label} className="card-field">
+          <span className="card-field-label">{f.label}</span> <span className="card-field-value">{f.text}</span>
+        </div>
+      ))}
     </div>
   );
 }

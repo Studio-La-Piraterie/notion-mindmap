@@ -1,6 +1,7 @@
 // Propriétés de style (étape 5) à ajouter à une base « Nœuds » existante. Fonction pure, testée.
 import { COLORS, COLOR_LABELS, SHAPES, SHAPE_LABELS, type ColorName } from '@shared/styles';
 import { KIND_LABELS, PROP, type SchemaProperty, type SelectOption } from './schema';
+import { DESCRIPTION, TAGS } from '@shared/props';
 
 export type StyleSchemaPlan = {
   /** Propriétés à créer ou compléter (dataSources.update), null si rien à faire. */
@@ -48,6 +49,14 @@ export function planStyleSchema(properties: Record<string, SchemaProperty>): Sty
   const es = properties[PROP.edgeStyles];
   if (!es) update[PROP.edgeStyles] = { type: 'rich_text', rich_text: {} };
   else if (es.type !== 'rich_text') conflicts.push(PROP.edgeStyles);
+
+  // Fiche (étape 9) : Description et Tags, propriétés obligatoires.
+  const desc = properties[DESCRIPTION];
+  if (!desc) update[DESCRIPTION] = { type: 'rich_text', rich_text: {} };
+  else if (desc.type !== 'rich_text') conflicts.push(DESCRIPTION);
+  const tags = properties[TAGS];
+  if (!tags) update[TAGS] = { type: 'multi_select', multi_select: { options: [] } };
+  else if (tags.type !== 'multi_select') conflicts.push(TAGS);
 
   return { update: Object.keys(update).length ? update : null, colorOptions, conflicts };
 }

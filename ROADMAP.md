@@ -3,14 +3,18 @@
 Suivi côté utilisateur : ce qui est fait, en cours et à venir. Mis à jour à chaque changement.
 Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
+## Prête, pas encore publiée
+
+### 0.10.0 — Fiches de nœuds et propriétés
+- Les nœuds « page » (formes Arrondi et Rectangle) s'affichent comme une **carte de galerie Notion** : première image de la page (couverture, sinon première image du contenu), icône et titre, **Description**, pastilles des **Tags** et des sélections / statuts, puis les autres valeurs. Ce qui est vide ne prend pas de place ; un nœud sans rien de rempli reste comme avant.
+- Panneau **Propriétés** (touche **P** ou bouton ☰ de la barre de style) : modifier Description, Tags et les propriétés ajoutées depuis l'app ; options cherchées et créées comme dans Notion.
+- **Ajouter une propriété** depuis l'app : Texte, Nombre, Case à cocher, Sélection, Multi-sélection, Statut, Date, URL. Enregistrée dans la base « Nœuds » de Notion ; menu ⋯ pour la masquer sur le canva, la renommer ou la supprimer. Les propriétés ajoutées directement dans Notion ne s'affichent pas sur le canva et l'app n'y touche jamais.
+- Les valeurs modifiées s'annulent avec Ctrl+Z.
+- Correctif : les nœuds ne dépassent plus leur largeur maximale (240 px) avec un long titre.
+
 ## En cours
 
-### Étape 9 — Fiches de nœuds et propriétés (à valider)
-Chaque nœud « page » s'affiche comme une carte de galerie Notion :
-- la **première image** de la page en haut (comme l'aperçu « contenu de la page » d'une galerie) ;
-- l'icône et le titre ;
-- **Description** (texte) et **Tags** (multi-sélection, pastilles de couleur) : propriétés obligatoires, créées dans la base « Nœuds » ;
-- des **propriétés personnalisées**, ajoutées depuis l'app avec une interface comme celle de Notion (nom + type), enregistrées dans la base « Nœuds » et visibles sur le canva. Les propriétés ajoutées directement dans Notion ne s'affichent pas sur le canva.
+Rien : en attente de ta validation pour publier la 0.10.0.
 
 ## À venir
 

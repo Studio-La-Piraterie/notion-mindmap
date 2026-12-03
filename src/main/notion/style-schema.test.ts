@@ -5,13 +5,13 @@ import type { SchemaProperty } from './schema';
 type Opts = { select: { options: { id?: string; name: string; color: string }[] } };
 
 describe('planStyleSchema', () => {
-  it("ajoute toutes les propriétés de style à une base de l'étape 0", () => {
+  it("ajoute toutes les propriétés de style (et Description, Tags) à une base de l'étape 0", () => {
     const plan = planStyleSchema({
       Type: { type: 'select', select: { options: [{ id: 't1', name: 'Page', color: 'blue' }, { id: 't2', name: 'Raccourci', color: 'purple' }] } },
       Couleur: { type: 'select', select: { options: [{ id: 'c1', name: 'Défaut', color: 'default' }, { id: 'c2', name: 'Jaune', color: 'yellow' }] } },
     });
     expect(plan.conflicts).toEqual([]);
-    expect(Object.keys(plan.update!)).toEqual(['Couleur', 'Forme', 'Type', 'Largeur', 'Hauteur', 'Taille du texte', 'Style des liens']);
+    expect(Object.keys(plan.update!)).toEqual(['Couleur', 'Forme', 'Type', 'Largeur', 'Hauteur', 'Taille du texte', 'Style des liens', 'Description', 'Tags']);
     // Options existantes gardées avec leur ID, couleurs manquantes ajoutées.
     const colors = (plan.update!.Couleur as Opts).select.options;
     expect(colors.slice(0, 2)).toEqual([

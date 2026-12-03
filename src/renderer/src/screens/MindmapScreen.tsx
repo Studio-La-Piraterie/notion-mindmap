@@ -18,7 +18,7 @@ import {
   type ResizeParams,
   SelectionMode,
 } from '@xyflow/react';
-import type { AppError, MindmapNode, MindmapSummary, NodePosition, PageHit } from '@shared/types';
+import type { AppError, MindmapNode, MindmapSummary, NodePosition, PageHit, Result } from '@shared/types';
 import type { EdgeStylePatch, EdgeStyleSet, NodeStyle } from '@shared/styles';
 import { panelUrl } from '@shared/notion-ids';
 import { mergeEdges, mergeNodes, toFlow, type MindFlowEdge, type MindFlowNode } from '../canvas/flow';
@@ -28,6 +28,9 @@ import { EdgeStyleToolbar, NodeStyleToolbar, type EdgeToolbarActions, type NodeT
 import { useMindmapSync, type SyncState } from '../canvas/useMindmapSync';
 import { PeekPanel } from '../canvas/PeekPanel';
 import { ShortcutPicker } from '../canvas/ShortcutPicker';
+import { PropsPanel, type PropsPanelActions } from '../canvas/PropsPanel';
+import { nodeValue, renamePropValues, schemaAfter, setSchema, type PropAction } from '../canvas/card';
+import { EMPTY_SCHEMA, type MindmapSchema, type PropValue } from '@shared/props';
 import {
   addLink,
   addNode,
@@ -160,7 +163,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     return Object.keys(clean).length ? window.api.patchEdgeStyles(dsId, id, clean) : null;
   };
 
-  const writeOp = (op: Op) => {
+  const writeOp = (op: Op): Promise<Result<unknown>> | null => {
     const d = current();
     const alive = new Set(d?.nodes.map((n) => n.id));
     switch (op.t) {
@@ -182,7 +185,15 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         return window.api.trashNodes(op.ids);
       case 'restore':
         return window.api.restoreNodes(op.ids);
+      case 'values':
+        return alive.has(op.id) ? window.api.setNodeValues(dsId, op.id, op.values).then(keepSchema) : null;
     }
+  };
+
+  /** Schéma renvoyé par Notion après une écriture (options ajoutées, couleurs) : il remplace l'affichage local. */
+  const keepSchema = <T extends { ok: boolean; data?: MindmapSchema }>(r: T): T => {
+    if (r.ok && r.data) apply(setSchema(r.data));
+    return r;
   };
 
   const runOps = (ops: Op[]) => {
@@ -364,6 +375,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         releaseResize.current ??= hold();
         setMoving(true);
       },
+      schema: data?.schema,
       resizeEnd(id, box: ResizeParams) {
         releaseResize.current?.();
         releaseResize.current = null;
@@ -376,7 +388,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         save(() => window.api.styleNodes(dsId, [{ id, ...b }]));
       },
     }),
-    [addChild, apply, createInNotion, current, dsId, hold, save],
+    [addChild, apply, createInNotion, current, dsId, hold, save, data?.schema],
   );
 
   const startRename = (id: string) => {
@@ -500,6 +512,52 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
   const single = selected.length === 1 ? selected[0] : null;
   const hasSelection = selected.length > 0 || edges.some((e) => e.selected);
 
+  // --- Fiche : panneau Propriétés ------------------------------------------------------------
+
+  /** Panneau Propriétés ouvert (pour le nœud Page sélectionné seul). */
+  const [propsOpen, setPropsOpen] = useState(false);
+  const propsNode = single && single.data.node.kind === 'page' && !isTemp(single.id) ? single.data.node : null;
+  useEffect(() => {
+    if (!propsNode) setPropsOpen(false);
+  }, [propsNode]);
+
+  const propsActions: PropsPanelActions = {
+    setValues(values) {
+      const id = propsNode?.id;
+      const schema = current()?.schema ?? EMPTY_SCHEMA;
+      const node = current()?.nodes.find((n) => n.id === id);
+      if (!id || !node) return;
+      const before: Record<string, PropValue> = {};
+      for (const name of Object.keys(values)) {
+        const type = name === 'Description' ? 'text' : name === 'Tags' ? 'multi_select' : (schema.props.find((p) => p.name === name)?.type ?? 'text');
+        before[name] = nodeValue(node, name, type);
+      }
+      record({ undo: [{ t: 'values', id, values: before }], redo: [{ t: 'values', id, values }] });
+      runOps([{ t: 'values', id, values }]);
+    },
+    propAction(action: PropAction) {
+      const schema = current()?.schema ?? EMPTY_SCHEMA;
+      apply(setSchema(schemaAfter(schema, action)));
+      if (action.t === 'rename') apply(renamePropValues(action.name, action.to));
+      save(() => {
+        switch (action.t) {
+          case 'add':
+            return window.api.addProperty(dsId, action.name, action.type).then(keepSchema);
+          case 'rename':
+            return window.api.updateProperty(dsId, action.name, { rename: action.to }).then(keepSchema);
+          case 'hide':
+            return window.api.updateProperty(dsId, action.name, { hidden: action.hidden }).then(keepSchema);
+          case 'delete':
+            return window.api.deleteProperty(dsId, action.name).then(keepSchema);
+        }
+      });
+    },
+    close: () => setPropsOpen(false),
+  };
+
+  // Images des fiches lues en arrière-plan : relecture (rapide) pour les afficher.
+  useEffect(() => window.api.onImagesUpdated((id) => id === dsId && void refresh({ silent: true })), [dsId, refresh]);
+
   const nodeActions: NodeToolbarActions = {
     style(patch) {
       const ids = selected.map((n) => n.id);
@@ -516,6 +574,8 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     open: () => single && openNode(single.data.node),
     rename: () => single && startRename(single.id),
     remove: deleteSelected,
+    properties: propsNode ? () => setPropsOpen((o) => !o) : undefined,
+    propertiesOpen: propsOpen,
   };
 
   const styleEdgeList = (pairs: { source: string; target: string }[], patch: EdgeStylePatch) => {
@@ -564,7 +624,8 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"], .props-panel')) return;
+      if (e.key === 'Escape' && propsOpen) return setPropsOpen(false);
       if (e.key === 'Escape' && peek && !editingId) return closePeek();
       if ((isMac ? e.metaKey : e.ctrlKey) && !e.altKey) {
         const key = e.key.toLowerCase();
@@ -584,6 +645,10 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
       if (key === 'r') {
         e.preventDefault();
         return openPicker(true);
+      }
+      if (key === 'p' && propsNode) {
+        e.preventDefault();
+        return setPropsOpen((o) => !o);
       }
       if (!single) {
         if ((e.key === 'F2' || e.key === 'Enter') && selectedEdges.length === 1) {
@@ -713,6 +778,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
                   <Controls showInteractive={false} />
                   <MiniMap pannable zoomable />
                   {!moving && !editingId && selected.length > 0 && <NodeStyleToolbar nodes={selected} actions={nodeActions} />}
+                  {!moving && !editingId && propsOpen && propsNode && <PropsPanel node={propsNode} schema={data?.schema ?? EMPTY_SCHEMA} actions={propsActions} />}
                   {!moving && !editingEdgeId && selected.length === 0 && selectedEdges.length > 0 && (
                     <EdgeStyleToolbar edges={selectedEdges} actions={edgeActions} />
                   )}
@@ -730,6 +796,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
                           <li><kbd>Tab</kbd> : ajouter un enfant au nœud sélectionné (aussi pendant la saisie du nom)</li>
                           <li><kbd>F2</kbd> ou <kbd>Entrée</kbd> : renommer · <kbd>Échap</kbd> : annuler la saisie</li>
                           <li>Sélectionner un nœud ou une flèche : barre de style au-dessus (forme, couleur, texte…)</li>
+                          <li><kbd>P</kbd> : propriétés du nœud sélectionné (description, tags, propriétés ajoutées depuis l'app)</li>
                           <li>Tirer un coin ou un bord d'un nœud sélectionné : le redimensionner</li>
                           <li>Tirer depuis le point bleu d'un nœud vers un autre : flèche · double-clic sur une flèche : son texte</li>
                           <li><kbd>Suppr</kbd> : supprimer la sélection (nœuds → corbeille Notion, ou flèches)</li>

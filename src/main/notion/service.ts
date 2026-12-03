@@ -21,6 +21,23 @@ import { planStyleSchema } from './style-schema';
 import { linksProperty, MINDMAP_ICON, newNodesProperties, NODES_DB_TITLE, OPEN_LINK_LABEL, openLinkUrl } from './new-mindmap';
 import { blockPlaceKind, databaseEntryPlaces, dataSourcePlace, titlePropertyName } from './places';
 import { mergeEdgeStyles, type ColorName, type EdgeStyleSet, type NodeStylePatch } from '@shared/styles';
+import {
+  cleanPropName,
+  cleanPropValue,
+  DESCRIPTION,
+  isAppProp,
+  isHiddenProp,
+  missingOptions,
+  NOTION_TYPES,
+  OPTION_COLORS,
+  propDescription,
+  propTypeFromNotion,
+  TAGS,
+  type MindmapSchema,
+  type PropType,
+} from '@shared/props';
+import type { ImageSource } from '../images';
+import { addOptionsUpdate, newPropConfig, readSchema, SYSTEM_PROPS, valuePayload, type RawProp } from './props-schema';
 
 export function pageTitle(page: PageObjectResponse): string {
   for (const prop of Object.values(page.properties)) {
@@ -61,6 +78,10 @@ export class NotionService {
   private readonly client: Client;
   /** Propriétés de style vérifiées (et ajoutées si besoin) une fois par base et par session. */
   private readonly styleSchemas = new Map<string, Promise<Record<ColorName, string>>>();
+  /** Propriétés de chaque base (pour vérifier les valeurs des fiches), relues au plus toutes les 60 s. */
+  private readonly propsCache = new Map<string, { at: number; properties: Record<string, RawProp> }>();
+  /** Couverture de chaque page de nœud lue (pour les images des fiches). */
+  private readonly covers = new Map<string, string | null>();
 
   constructor(token: string) {
     this.client = new Client({ auth: token, fetch: rateLimitedFetch() });
@@ -74,12 +95,12 @@ export class NotionService {
 
   /** Lit tous les nœuds d'une mindmap. */
   loadMindmap(dataSourceId: string): Promise<MindmapData> {
-    return new NotionMindmapReader(this.client).load(dataSourceId);
+    return new NotionMindmapReader(this.client, this.covers).load(dataSourceId);
   }
 
   /** Nœuds modifiés depuis `since` (ISO) : une seule requête en général. */
   loadChanges(dataSourceId: string, since: string): Promise<MindmapNode[]> {
-    return new NotionMindmapReader(this.client).nodes(dataSourceId, { timestamp: 'last_edited_time', last_edited_time: { on_or_after: since } });
+    return new NotionMindmapReader(this.client, this.covers).nodes(dataSourceId, { timestamp: 'last_edited_time', last_edited_time: { on_or_after: since } });
   }
 
   async getPage(pageId: string): Promise<PageRef> {
@@ -425,6 +446,150 @@ export class NotionService {
     return plan.colorOptions;
   }
 
+  // --- Fiches (étape 9) -----------------------------------------------------------------
+
+  private async properties(dataSourceId: string, fresh = false): Promise<Record<string, RawProp>> {
+    const hit = this.propsCache.get(dataSourceId);
+    if (!fresh && hit && Date.now() - hit.at < 60_000) return hit.properties;
+    const ds = await this.client.dataSources.retrieve({ data_source_id: dataSourceId });
+    if (!isFullDataSource(ds)) throw new Error('Réponse partielle pour la base de la mindmap');
+    return this.remember(dataSourceId, ds.properties);
+  }
+
+  private remember(dataSourceId: string, properties: unknown): Record<string, RawProp> {
+    const p = properties as Record<string, RawProp>;
+    this.propsCache.set(dataSourceId, { at: Date.now(), properties: p });
+    return p;
+  }
+
+  private async updateSchema(dataSourceId: string, properties: Record<string, unknown>): Promise<MindmapSchema> {
+    const ds = await this.client.dataSources.update({ data_source_id: dataSourceId, properties: properties as never });
+    if (!isFullDataSource(ds)) return readSchema(await this.properties(dataSourceId, true));
+    return readSchema(this.remember(dataSourceId, ds.properties));
+  }
+
+  /** Type d'une propriété modifiable depuis l'app (Description, Tags ou propriété marquée), sinon null. */
+  private static editableType(name: string, p: RawProp | undefined): PropType | null {
+    if (!p) return null;
+    const type = name === DESCRIPTION ? 'text' : name === TAGS ? 'multi_select' : SYSTEM_PROPS.has(name) || !isAppProp(p.description) ? null : propTypeFromNotion(p.type);
+    return type && NOTION_TYPES[type] === p.type ? type : null;
+  }
+
+  /**
+   * Écrit Description, Tags ou des propriétés de l'app d'un nœud. Les options inconnues (sélection, statut, tags)
+   * sont d'abord ajoutées au schéma avec une couleur choisie (un Statut refuse une option inconnue).
+   */
+  async setNodeValues(dataSourceId: string, pageId: string, values: Record<string, unknown>): Promise<MindmapSchema> {
+    await this.styleSchema(dataSourceId); // Description et Tags existent
+    for (let attempt = 0; ; attempt++) {
+      const properties = await this.properties(dataSourceId, attempt > 0);
+      const payload: Record<string, unknown> = {};
+      const options: Record<string, unknown> = {};
+      let problem: string | null = null;
+      for (const [name, raw] of Object.entries(values)) {
+        const p = properties[name];
+        const type = NotionService.editableType(name, p);
+        if (!type) {
+          problem = `La propriété « ${name} » n’existe plus dans la base (supprimée ou renommée dans Notion ?).`;
+          break;
+        }
+        const v = cleanPropValue(type, raw);
+        if (v === undefined) throw new Error(`Valeur invalide pour « ${name} ».`);
+        if (type === 'select' || type === 'multi_select' || type === 'status') {
+          const known = ((p as Record<string, { options?: { name: string }[] }>)[p.type]?.options ?? []);
+          const missing = missingOptions({ options: known.map((o) => ({ name: o.name, color: 'default' })) }, v);
+          if (missing.length) options[name] = addOptionsUpdate(p, missing, (i) => OPTION_COLORS[(known.length + i) % OPTION_COLORS.length]);
+        }
+        payload[name] = valuePayload(type, v);
+      }
+      if (problem) {
+        if (attempt === 0) continue; // schéma peut-être périmé : on relit une fois
+        throw new Error(problem);
+      }
+      const schema = Object.keys(options).length ? await this.updateSchema(dataSourceId, options) : readSchema(properties);
+      try {
+        await this.client.pages.update({ page_id: pageId, properties: payload as never });
+      } catch (e) {
+        if (APIResponseError.isAPIResponseError(e) && e.code === APIErrorCode.ValidationError) this.propsCache.delete(dataSourceId);
+        throw e;
+      }
+      return schema;
+    }
+  }
+
+  /** Schéma actuel (options de Tags, propriétés de l'app). */
+  async readMindmapSchema(dataSourceId: string): Promise<MindmapSchema> {
+    return readSchema(await this.properties(dataSourceId, true));
+  }
+
+  private static sameName(properties: Record<string, RawProp>, name: string): string | undefined {
+    return Object.keys(properties).find((n) => n.toLocaleLowerCase('fr') === name.toLocaleLowerCase('fr'));
+  }
+
+  async addProperty(dataSourceId: string, name: string, type: PropType): Promise<MindmapSchema> {
+    const clean = cleanPropName(name);
+    if (!clean) throw new Error('Nom de propriété invalide.');
+    await this.styleSchema(dataSourceId);
+    const properties = await this.properties(dataSourceId, true);
+    const existing = NotionService.sameName(properties, clean);
+    if (existing) throw new Error(`La base a déjà une propriété « ${existing} ».`);
+    return this.updateSchema(dataSourceId, { [clean]: newPropConfig(type) });
+  }
+
+  /** Propriété de l'app (jamais une autre : sécurité) ; sinon erreur. */
+  private async appProp(dataSourceId: string, name: string): Promise<{ properties: Record<string, RawProp>; p: RawProp }> {
+    const properties = await this.properties(dataSourceId, true);
+    const p = properties[name];
+    if (!p || SYSTEM_PROPS.has(name) || !isAppProp(p.description)) throw new Error(`« ${name} » n’est pas une propriété ajoutée depuis l’app (ou elle a été supprimée).`);
+    return { properties, p };
+  }
+
+  /**
+   * Renommer et masquer / afficher. Notion refuse les deux dans une même requête, et une description seule
+   * (il faut redonner le type : une configuration vide garde les options, pas le format d'un nombre).
+   */
+  async updateProperty(dataSourceId: string, name: string, change: { rename?: string; hidden?: boolean }): Promise<MindmapSchema> {
+    const { properties, p } = await this.appProp(dataSourceId, name);
+    let rename: string | null = null;
+    if (change.rename !== undefined) {
+      const clean = cleanPropName(change.rename);
+      if (!clean) throw new Error('Nom de propriété invalide.');
+      const existing = NotionService.sameName(properties, clean);
+      if (existing && existing !== name) throw new Error(`La base a déjà une propriété « ${existing} ».`);
+      if (clean !== name) rename = clean;
+    }
+    let schema = readSchema(properties);
+    const hidden = change.hidden ?? isHiddenProp(p.description);
+    if (hidden !== isHiddenProp(p.description)) {
+      const config = p.type === 'number' ? { format: p.number?.format ?? 'number' } : {};
+      schema = await this.updateSchema(dataSourceId, { [name]: { type: p.type, [p.type]: config, description: propDescription(hidden) } });
+    }
+    if (rename) schema = await this.updateSchema(dataSourceId, { [name]: { name: rename } });
+    return schema;
+  }
+
+  /** Supprime la propriété de la base (ses valeurs aussi : Notion la garde dans « Propriétés supprimées » un temps). */
+  async deleteProperty(dataSourceId: string, name: string): Promise<MindmapSchema> {
+    await this.appProp(dataSourceId, name);
+    return this.updateSchema(dataSourceId, { [name]: null });
+  }
+
+  // --- Images des fiches ----------------------------------------------------------------
+
+  readonly imageSource: ImageSource = {
+    cover: (pageId) => this.covers.get(pageId),
+    firstImageBlock: async (pageId) => {
+      const res = await this.client.blocks.children.list({ block_id: pageId, page_size: 50 });
+      for (const b of res.results) {
+        if (!('type' in b) || b.type !== 'image') continue;
+        const img = b.image;
+        const url = img.type === 'external' ? img.external.url : img.type === 'file' ? img.file.url : null;
+        if (url) return { id: b.id, url };
+      }
+      return null;
+    },
+  };
+
   /** Supprimer = mettre à la corbeille Notion : réversible, les liens réapparaissent à la restauration. */
   async trashNodes(pageIds: string[]): Promise<void> {
     for (const id of pageIds) await this.client.pages.update({ page_id: id, in_trash: true });
@@ -437,12 +602,18 @@ export class NotionService {
 }
 
 export class NotionMindmapReader {
-  constructor(private readonly client: Client) {}
+  constructor(
+    private readonly client: Client,
+    private readonly covers?: Map<string, string | null>,
+  ) {}
 
   /** Lit tous les nœuds d'une mindmap (pagination + liens au-delà de 25 complétés). */
   async load(dataSourceId: string): Promise<MindmapData> {
+    const fetchedAt = new Date().toISOString();
     const nodes = await this.nodes(dataSourceId);
-    return { dataSourceId, nodes, fetchedAt: new Date().toISOString() };
+    const ds = await this.client.dataSources.retrieve({ data_source_id: dataSourceId });
+    const schema = isFullDataSource(ds) ? readSchema(ds.properties as Record<string, RawProp>) : undefined;
+    return { dataSourceId, nodes, schema, fetchedAt };
   }
 
   /** Nœuds de la base (tous, ou ceux qui passent le filtre), pages à la corbeille exclues. */
@@ -453,8 +624,9 @@ export class NotionMindmapReader {
       const res = await this.client.dataSources.query({ data_source_id: dataSourceId, start_cursor: cursor, page_size: 100, ...(filter ? { filter: filter as never } : {}) });
       for (const r of res.results) {
         if (!isFullPage(r) || r.in_trash) continue;
-        const { node, linksTruncated } = pageToNode(r as unknown as RawPage);
+        const { node, linksTruncated, cover } = pageToNode(r as unknown as RawPage);
         if (linksTruncated) node.links = await this.allRelationIds(r.id, linksTruncated.propertyId);
+        this.covers?.set(node.id, cover);
         nodes.push(node);
       }
       cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
