@@ -1,3 +1,4 @@
+import { SHARE_HOWTO } from '@shared/help';
 import { useState, type FormEvent } from 'react';
 import type { AppError, SaveSettingsInput, SettingsState } from '@shared/types';
 
@@ -114,7 +115,7 @@ export function SettingsScreen({ settings, notice, onChange, onDone }: Props) {
         <h2>Page racine</h2>
         <p className="hint">
           Endroit proposé par défaut pour les nouvelles mindmaps (on peut en choisir un autre à la création). Elle doit être partagée avec la
-          connexion Notion.
+          connexion Notion. {SHARE_HOWTO}
         </p>
         {settings.rootPage && (
           <div className="row">

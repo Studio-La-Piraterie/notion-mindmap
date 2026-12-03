@@ -2,7 +2,7 @@
 // (15 s si elle est visible sans être active, jamais si elle est réduite) pour voir les changements des autres.
 // Les modifications sont appliquées localement tout de suite, puis écrites dans Notion une par une, dans l'ordre.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AppError, MindmapData, Result } from '@shared/types';
+import { isRetryable, type AppError, type MindmapData, type Result } from '@shared/types';
 
 /** Relecture quand la fenêtre est active / visible mais inactive. Chaque relecture coûte en général une requête Notion. */
 export const POLL_FOCUSED_MS = 5_000;
@@ -14,6 +14,28 @@ export function pollDelay(hidden: boolean, focused: boolean): number | null {
   return focused ? POLL_FOCUSED_MS : POLL_VISIBLE_MS;
 }
 
+/**
+ * Attente avant de réessayer une écriture qui n'a pas pu partir (hors ligne, Notion surchargé) :
+ * 2 s, 4 s, 8 s… jusqu'à 30 s. Le retour du réseau réveille l'attente tout de suite.
+ */
+export const retryDelay = (attempt: number) => Math.min(30_000, 2_000 * 2 ** attempt);
+
+/** Attend `ms`, ou moins si le réseau revient. */
+function waitOrOnline(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    window.addEventListener('online', done);
+  });
+}
+
+/** Écritures en attente, toutes mindmaps confondues (une mindmap quittée finit d'écrire en arrière-plan). */
+let allPending = 0;
+
 type RefreshOptions = {
   /** Tout relire (sinon : seulement les pages modifiées, avec une relecture complète régulière). */
   full?: boolean;
@@ -24,6 +46,8 @@ type RefreshOptions = {
 export type SyncState =
   | { status: 'syncing' }
   | { status: 'saving' }
+  /** Écritures en attente : pas de réseau (ou Notion indisponible), réessayées automatiquement, dans l'ordre. */
+  | { status: 'offline'; pending: number; error: AppError }
   | { status: 'ok'; at: Date }
   | { status: 'error'; error: AppError };
 
@@ -90,10 +114,18 @@ export function useMindmapSync(dataSourceId: string, onAuthError: (e: AppError) 
   const save = useCallback(
     <T,>(task: () => Promise<Result<T> | null> | null, onSaved?: (value: T) => void) => {
       pending.current++;
+      window.api.reportPendingWrites(++allPending);
       setSync({ status: 'saving' });
       queue.current = queue.current.then(async () => {
         try {
-          const r = await task();
+          let r = await task();
+          // Hors ligne : l'écriture garde sa place dans la file et repart dès que possible (rien n'est perdu
+          // tant que l'app reste ouverte) ; les suivantes attendent derrière, l'ordre est respecté.
+          for (let attempt = 0; r && !r.ok && isRetryable(r.error); attempt++) {
+            setSync({ status: 'offline', pending: pending.current, error: r.error });
+            await waitOrOnline(retryDelay(attempt));
+            r = await task();
+          }
           if (r && r.ok) onSaved?.(r.data);
           else if (r && (r.error.code === 'unauthorized' || r.error.code === 'no_token')) onAuthError(r.error);
           else if (r) lastError.current = { ...r.error, message: `Modification non enregistrée dans Notion : ${r.error.message}` };
@@ -101,6 +133,7 @@ export function useMindmapSync(dataSourceId: string, onAuthError: (e: AppError) 
           lastError.current = { code: 'unknown', message: `Modification non enregistrée : ${e instanceof Error ? e.message : String(e)}` };
         } finally {
           pending.current--;
+          window.api.reportPendingWrites(--allPending);
           if (pending.current === 0) {
             generation.current++;
             if (lastError.current) setSync({ status: 'error', error: lastError.current });

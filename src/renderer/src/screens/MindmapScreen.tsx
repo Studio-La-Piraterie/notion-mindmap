@@ -35,6 +35,7 @@ import {
   addLink,
   addNode,
   childPosition,
+  deleteConfirmText,
   draftNode,
   draftStyle,
   isTemp,
@@ -440,10 +441,9 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
 
   const onBeforeDelete: OnBeforeDelete<MindFlowNode, MindFlowEdge> = async ({ nodes: ns, edges: es }) => {
     const real = ns.filter((n) => !isTemp(n.id));
-    if (real.length) {
-      const what = real.length === 1 ? `« ${real[0].data.node.name || 'Sans titre'} »` : `${real.length} nœuds`;
-      if (!window.confirm(`Mettre ${what} à la corbeille Notion ?\n\nRécupérable depuis la corbeille de Notion (avec ses flèches).`)) return false;
-    }
+    // Question seulement pour les pages-nœuds (contenu écrit dedans) ; post-its, textes, raccourcis : Ctrl+Z suffit.
+    const question = deleteConfirmText(real.map((n) => n.data.node));
+    if (question && !window.confirm(question)) return false;
     return { nodes: real, edges: es };
   };
 
@@ -631,12 +631,22 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
       if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"], .props-panel')) return;
       if (e.key === 'Escape' && propsOpen) return setPropsOpen(false);
       if (e.key === 'Escape' && peek && !editingId) return closePeek();
+      if (e.key === 'Escape' && !editingId && !editingEdgeId && hasSelection) {
+        // Échap : tout désélectionner.
+        setNodes((ns) => ns && ns.map((n) => (n.selected ? { ...n, selected: false } : n)));
+        setEdges((es) => es.map((x) => (x.selected ? { ...x, selected: false } : x)));
+        return;
+      }
       if ((isMac ? e.metaKey : e.ctrlKey) && !e.altKey) {
         const key = e.key.toLowerCase();
         if (key === 'z' || key === 'y') {
           e.preventDefault();
           if (key === 'y' || e.shiftKey) redo();
           else undo();
+        } else if (key === 'a' && !editingId && !editingEdgeId) {
+          // Ctrl+A : tous les nœuds (pas les nœuds en cours de création).
+          e.preventDefault();
+          setNodes((ns) => ns && ns.map((n) => ({ ...n, selected: !isTemp(n.id) })));
         }
         return;
       }
@@ -807,6 +817,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
                           <li>Glisser sur le fond : sélectionner plusieurs éléments · <kbd>Ctrl</kbd> + clic : ajouter à la sélection</li>
                           <li>Clic droit ou clic molette + glisser : déplacer la vue · molette : zoom</li>
                           <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> : annuler · <kbd>Ctrl</kbd>+<kbd>Y</kbd> : rétablir</li>
+                          <li><kbd>Ctrl</kbd>+<kbd>A</kbd> : tout sélectionner · <kbd>Échap</kbd> : tout désélectionner</li>
                           <li>Double-clic sur un nœud : ouvrir sa page dans le panneau ; panneau ouvert, un clic suffit</li>
                           <li>Double-clic sur un texte : le modifier · <kbd>Échap</kbd> : fermer le panneau</li>
                         </ul>
@@ -837,6 +848,16 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
 function SyncBadge({ sync }: { sync: SyncState }) {
   if (sync.status === 'syncing') return <span className="muted">Synchronisation…</span>;
   if (sync.status === 'saving') return <span className="muted">Enregistrement…</span>;
-  if (sync.status === 'error') return <span className="sync-error">{sync.error.code === 'network' ? 'Hors ligne' : 'Erreur de synchro'}</span>;
+  if (sync.status === 'offline')
+    return (
+      <span className="sync-error" title={`${sync.error.message}
+Les modifications sont gardées et envoyées dès que Notion répond (laisse l'app ouverte).`}>
+        {sync.error.code === 'busy' ? 'Notion indisponible' : 'Hors ligne'} · {sync.pending} modification{sync.pending > 1 ? 's' : ''} en attente
+      </span>
+    );
+  if (sync.status === 'error') {
+    const label = sync.error.code === 'network' ? 'Hors ligne' : sync.error.code === 'busy' ? 'Notion indisponible' : sync.error.code === 'timeout' ? 'Notion ne répond pas' : 'Erreur de synchro';
+    return <span className="sync-error">{label}</span>;
+  }
   return <span className="muted">À jour ({timeFmt.format(sync.at)})</span>;
 }

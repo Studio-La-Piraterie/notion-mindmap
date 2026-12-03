@@ -1,5 +1,6 @@
 // Fenêtre « Nouvelle mindmap » : un nom et l'endroit où la créer — sous une page (page racine par défaut),
 // comme nouvelle ligne d'une base, ou directement dans une page existante.
+import { SHARE_HOWTO } from '@shared/help';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { AppError, MindmapSummary, PageRef, PlaceHit, PlaceNode } from '@shared/types';
 import { placeKey, treeRows, type ChildrenState } from './placeTree';
@@ -197,7 +198,7 @@ export function NewMindmapDialog({ rootPage, onCreated, onAuthError, onClose }: 
                 </li>
               ))}
               {hits === null && !searchError && <li className="muted picker-empty">Recherche…</li>}
-              {hits?.length === 0 && <li className="muted picker-empty">Aucune page ni base trouvée.</li>}
+              {hits?.length === 0 && <li className="muted picker-empty">Aucune page ni base trouvée. Seules celles partagées avec la connexion Notion sont visibles. {SHARE_HOWTO}</li>}
               {searchError && <li className="sync-error picker-empty">{searchError}</li>}
             </ul>
             )}

@@ -9,8 +9,13 @@ export type ErrorCode =
   | 'not_found' // page introuvable ou non partagée avec la connexion
   | 'invalid_input' // saisie invalide (ex. lien de page)
   | 'encryption_unavailable' // safeStorage indisponible sur ce poste
-  | 'network' // pas de réseau / Notion injoignable
+  | 'network' // pas de réseau / Notion injoignable (la requête n'est pas partie : on peut réessayer)
+  | 'busy' // Notion surchargé ou indisponible (requête refusée : on peut réessayer)
+  | 'timeout' // pas de réponse à temps (la modification a peut-être été faite : pas de réessai automatique)
   | 'unknown';
+
+/** Erreurs passagères : l'écriture n'a pas eu lieu, elle est réessayée (mode hors ligne). */
+export const isRetryable = (e: AppError) => e.code === 'network' || e.code === 'busy';
 
 export type AppError = { code: ErrorCode; message: string };
 export type Result<T> = { ok: true; data: T } | { ok: false; error: AppError };
@@ -189,6 +194,8 @@ export interface MindmapApi {
   onImagesUpdated(listener: (dataSourceId: string) => void): () => void;
   /** Relit tout de suite l'image d'un nœud (sa page vient d'être modifiée dans le panneau). */
   scanNodeImage(dataSourceId: string, pageId: string): Promise<Result<void>>;
+  /** Signale le nombre d'écritures Notion en attente (le processus principal prévient avant de quitter). */
+  reportPendingWrites(count: number): void;
 
   // Panneau Notion (side peek).
   /** Ouvre une page Notion dans le panneau ; false si le lien n'est pas une page Notion. */

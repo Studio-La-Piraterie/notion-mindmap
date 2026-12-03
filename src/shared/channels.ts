@@ -30,6 +30,8 @@ export const CHANNELS = {
   /** Événement main → interface : images de nœuds lues. */
   imagesUpdatedEvent: 'images:updated',
   scanNodeImage: 'images:scan',
+  /** Interface → main : nombre d'écritures Notion en attente (avertir avant de quitter). */
+  pendingWrites: 'sync:pending',
   peekOpen: 'peek:open',
   peekBounds: 'peek:bounds',
   peekClose: 'peek:close',

@@ -1,4 +1,5 @@
 // Fenêtre de recherche pour créer un raccourci : pages Notion visibles par la connexion, ou lien collé.
+import { SHARE_HOWTO } from '@shared/help';
 import { useEffect, useRef, useState } from 'react';
 import type { PageHit } from '@shared/types';
 
@@ -100,7 +101,7 @@ export function ShortcutPicker({ dataSourceId, parentName, onPick, onClose }: Pr
           ))}
           {hits === null && !error && <li className="muted picker-empty">Recherche…</li>}
           {hits !== null && list.length === 0 && (
-            <li className="muted picker-empty">Aucune page trouvée. Seules les pages partagées avec la connexion Notion sont visibles.</li>
+            <li className="muted picker-empty">Aucune page trouvée. Seules les pages partagées avec la connexion Notion sont visibles. {SHARE_HOWTO}</li>
           )}
           {error && <li className="sync-error picker-empty">{error}</li>}
         </ul>

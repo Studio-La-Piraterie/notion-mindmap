@@ -1,5 +1,5 @@
 // Point d'entrée du processus principal.
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import path from 'node:path';
 import type { MindmapSummary, Result } from '@shared/types';
 import { CHANNELS } from '@shared/channels';
@@ -41,6 +41,28 @@ async function openFromLink(pageId: string) {
   mainWindow?.webContents.send(CHANNELS.openRequestEvent);
 }
 
+/** Écritures Notion pas encore faites côté interface (hors ligne, ou en cours) : quitter les perdrait. */
+let pendingWrites = 0;
+let quitConfirmed = false;
+
+/** Vrai si on peut fermer : rien en attente, ou l'utilisateur accepte de perdre ce qui attend. */
+function confirmLoseWrites(): boolean {
+  if (pendingWrites === 0 || quitConfirmed) return true;
+  const n = pendingWrites;
+  const options = {
+    type: 'warning' as const,
+    title: 'Mindmap',
+    buttons: ['Attendre', 'Quitter quand même'],
+    defaultId: 0,
+    cancelId: 0,
+    message: `${n} modification${n > 1 ? 's' : ''} pas encore enregistrée${n > 1 ? 's' : ''} dans Notion.`,
+    detail: 'Elles partent dès que Notion répond, tant que l’app reste ouverte. En quittant maintenant, elles sont perdues.',
+  };
+  const choice = mainWindow ? dialog.showMessageBoxSync(mainWindow, options) : dialog.showMessageBoxSync(options);
+  quitConfirmed = choice === 1;
+  return quitConfirmed;
+}
+
 function takeOpenRequest() {
   const r = openRequest;
   openRequest = null;
@@ -68,7 +90,10 @@ function createWindow(hidden = false) {
   });
   // Mode arrière-plan : fermer la fenêtre la cache, l'app reste dans la zone de notification.
   mainWindow.on('close', (e) => {
-    if (!background.shouldHideOnClose()) return;
+    if (!background.shouldHideOnClose()) {
+      if (!confirmLoseWrites()) e.preventDefault();
+      return;
+    }
     e.preventDefault();
     peek?.flush();
     mainWindow?.hide();
@@ -120,7 +145,17 @@ if (!app.requestSingleInstanceLock()) {
     const port = (!app.isPackaged && Number(process.env.MINDMAP_PORT)) || APP_PORT;
     startLocalServer(port, (id) => void openFromLink(id));
   });
-  app.on('before-quit', () => peek?.flush());
+  ipcMain.on(CHANNELS.pendingWrites, (_e, n: unknown) => {
+    if (typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 1e6) pendingWrites = n;
+  });
+  app.on('before-quit', (e) => {
+    if (!confirmLoseWrites()) {
+      e.preventDefault();
+      background.quitting = false; // arrêt annulé : fermer la fenêtre la cache de nouveau
+      return;
+    }
+    peek?.flush();
+  });
   app.on('window-all-closed', () => {
     if (!background.isEnabled) app.quit();
   });

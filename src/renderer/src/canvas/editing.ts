@@ -108,3 +108,19 @@ export function childPosition(d: MindmapData, parent: MindmapNode, parentPos: { 
   const lowest = children.reduce((a, b) => (b.y! > a.y! ? b : a));
   return { x: lowest.x!, y: lowest.y! + CHILD_STEP_Y };
 }
+
+/**
+ * Nœuds dont la suppression demande confirmation : les pages-nœuds, où l'on écrit sans doute du contenu.
+ * Post-its, textes libres et raccourcis partent sans question (Ctrl+Z les ramène).
+ */
+export const needsDeleteConfirm = (n: MindmapNode) => n.kind === 'page' && n.shape !== 'sticky';
+
+/** Texte de la confirmation de suppression, ou null s'il n'y a rien à confirmer. */
+export function deleteConfirmText(nodes: MindmapNode[]): string | null {
+  const pages = nodes.filter(needsDeleteConfirm);
+  if (!pages.length) return null;
+  const what = pages.length === 1 ? `« ${pages[0].name || 'Sans titre'} »` : `${pages.length} nœuds`;
+  const others = nodes.length - pages.length;
+  const more = others ? ` (et ${others} autre${others > 1 ? 's' : ''} élément${others > 1 ? 's' : ''})` : '';
+  return `Mettre ${what}${more} à la corbeille Notion ?\n\nCtrl+Z annule ; sinon récupérable depuis la corbeille de Notion (avec ses flèches).`;
+}

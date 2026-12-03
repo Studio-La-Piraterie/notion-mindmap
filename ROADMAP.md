@@ -5,12 +5,16 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-Rien pour l'instant.
+**Finitions** (prochaine version) — fait jusqu'ici :
+- La question « Mettre … à la corbeille Notion ? » ne s'affiche plus que pour les nœuds Page : post-its, textes et raccourcis se suppriment directement (Ctrl+Z pour annuler).
+- Page introuvable ou pas partagée avec la connexion : le message explique comment la partager (••• → Connexions).
+- **Hors ligne** : les modifications attendent le retour du réseau (ou de Notion) et partent toutes seules ; badge « Hors ligne · N modifications en attente ».
+- Fermer l'app avec des modifications pas encore écrites demande « Attendre » ou « Quitter quand même ».
+- Raccourcis : **Ctrl+A** tout sélectionner, **Échap** tout désélectionner.
 
 ## À venir
 
-- **Finitions** : messages d'erreur, mode hors ligne, raccourcis clavier.
-- Message plus clair quand une page n'est pas partagée avec la connexion Notion (comment la partager).
+- Suite des finitions : autres messages d'erreur, raccourcis clavier.
 
 ## Hors V1
 

@@ -36,8 +36,21 @@ import {
   type MindmapSchema,
   type PropType,
 } from '@shared/props';
+import { existsSync } from 'node:fs';
 import type { ImageSource } from '../images';
+import { NOT_SHARED } from '@shared/help';
 import { addOptionsUpdate, newPropConfig, readSchema, SYSTEM_PROPS, valuePayload, type RawProp } from './props-schema';
+
+/**
+ * Essai du mode hors ligne (développement) : avec MINDMAP_OFFLINE_FLAG=<fichier>, Notion est « injoignable »
+ * tant que ce fichier existe. Sans la variable (app installée), aucun effet.
+ */
+function simulatedOffline(f: typeof fetch): typeof fetch {
+  const flag = process.env.MINDMAP_OFFLINE_FLAG;
+  if (!flag) return f;
+  return ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
+    existsSync(flag) ? Promise.reject(new TypeError('fetch failed')) : f(input, init)) as typeof fetch;
+}
 
 export function pageTitle(page: PageObjectResponse): string {
   for (const prop of Object.values(page.properties)) {
@@ -84,7 +97,7 @@ export class NotionService {
   private readonly covers = new Map<string, string | null>();
 
   constructor(token: string) {
-    this.client = new Client({ auth: token, fetch: rateLimitedFetch() });
+    this.client = new Client({ auth: token, fetch: simulatedOffline(rateLimitedFetch()) });
   }
 
   /** Vérifie le token ; renvoie le nom de la connexion. */
@@ -663,13 +676,19 @@ export function toAppError(e: unknown): AppError {
       case APIErrorCode.RestrictedResource:
         return { code: 'unauthorized', message: 'La connexion Notion n’a pas les droits nécessaires (lecture, modification, insertion de contenu).' };
       case APIErrorCode.ObjectNotFound:
-        return { code: 'not_found', message: 'Page introuvable, ou non partagée avec la connexion Notion.' };
+        return { code: 'not_found', message: NOT_SHARED };
+      case APIErrorCode.RateLimited:
+      case APIErrorCode.ServiceOverload:
+      case APIErrorCode.ServiceUnavailable:
+        return { code: 'busy', message: 'Notion est surchargé ou indisponible pour le moment.' };
+      case APIErrorCode.GatewayTimeout:
+        return { code: 'timeout', message: 'Notion ne répond pas (délai dépassé).' };
       default:
         return { code: 'unknown', message: `Erreur Notion (${e.code}) : ${e.message}` };
     }
   }
   if (isNotionClientError(e) && e.code === ClientErrorCode.RequestTimeout) {
-    return { code: 'network', message: 'Notion ne répond pas (délai dépassé).' };
+    return { code: 'timeout', message: 'Notion ne répond pas (délai dépassé).' };
   }
   if (e instanceof TypeError && /fetch failed|network/i.test(e.message)) {
     return { code: 'network', message: 'Impossible de joindre Notion. Vérifie ta connexion Internet.' };
