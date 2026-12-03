@@ -10,6 +10,8 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 - Panneau **Propriétés** (touche **P** ou bouton ☰ de la barre de style) : modifier Description, Tags et les propriétés ajoutées depuis l'app ; options cherchées et créées comme dans Notion.
 - **Ajouter une propriété** depuis l'app : Texte, Nombre, Case à cocher, Sélection, Multi-sélection, Statut, Date, URL. Enregistrée dans la base « Nœuds » de Notion ; menu ⋯ pour la masquer sur le canva, la renommer ou la supprimer. Les propriétés ajoutées directement dans Notion ne s'affichent pas sur le canva et l'app n'y touche jamais.
 - Les valeurs modifiées s'annulent avec Ctrl+Z.
+- Fiche redimensionnée : tout reste dans le nœud ; l'image prend la place que le texte laisse (rognée si les proportions changent, réduite si le texte manque de place).
+- Image affichée en ~2 s quand on quitte la page dans le panneau Notion (sinon relue au plus toutes les 15 s quand la page change).
 - Correctif : les nœuds ne dépassent plus leur largeur maximale (240 px) avec un long titre.
 
 ## En cours

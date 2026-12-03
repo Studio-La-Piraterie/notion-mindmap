@@ -34,6 +34,7 @@ const api: MindmapApi = {
   addProperty: (dsId, name, type) => ipcRenderer.invoke(CHANNELS.addProperty, dsId, name, type),
   updateProperty: (dsId, name, change) => ipcRenderer.invoke(CHANNELS.updateProperty, dsId, name, change),
   deleteProperty: (dsId, name) => ipcRenderer.invoke(CHANNELS.deleteProperty, dsId, name),
+  scanNodeImage: (dsId, id) => ipcRenderer.invoke(CHANNELS.scanNodeImage, dsId, id),
   onImagesUpdated: (listener) => {
     const handler = (_e: unknown, dsId: string) => listener(dsId);
     ipcRenderer.on(CHANNELS.imagesUpdatedEvent, handler);

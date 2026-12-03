@@ -64,6 +64,17 @@ export function MindNode({ data, selected }: NodeProps<MindFlowNode>) {
     data.open && 'open',
     connecting && 'connecting',
   ];
+  const content = (
+    <div className="mind-content">
+      {n.icon && !text && <span className="mind-icon">{n.icon}</span>}
+      {data.editing && editor ? (
+        <NameInput initial={n.name} text={text} onCommit={(v, next) => editor.commitName(n.id, v, next)} onCancel={() => editor.cancelEdit(n.id)} />
+      ) : (
+        <span className="mind-name">{n.name || <i className="muted">{text ? 'Texte' : 'Sans titre'}</i>}</span>
+      )}
+      {shortcut && <span className="mind-shortcut">↗</span>}
+    </div>
+  );
   return (
     <div className={classes.filter(Boolean).join(' ')} style={style} title={data.editing ? undefined : shortcut && n.target ? `Raccourci vers ${n.target}` : n.name}>
       <NodeResizer
@@ -83,17 +94,16 @@ export function MindNode({ data, selected }: NodeProps<MindFlowNode>) {
       {/* Cible : tout le nœud, actif seulement pendant qu'on tire une flèche. Source : le point à droite. */}
       <Handle type="target" position={Position.Left} className="drop-handle" isConnectableStart={false} />
       <Handle type="source" position={Position.Right} className="link-handle" title="Tirer pour relier à un autre nœud" />
-      {card?.image && <img className="card-image" src={card.image} alt="" draggable={false} />}
-      <div className="mind-content">
-        {n.icon && !text && <span className="mind-icon">{n.icon}</span>}
-        {data.editing && editor ? (
-          <NameInput initial={n.name} text={text} onCommit={(v, next) => editor.commitName(n.id, v, next)} onCancel={() => editor.cancelEdit(n.id)} />
-        ) : (
-          <span className="mind-name">{n.name || <i className="muted">{text ? 'Texte' : 'Sans titre'}</i>}</span>
-        )}
-        {shortcut && <span className="mind-shortcut">↗</span>}
-      </div>
-      {card && <CardDetails view={card} />}
+      {card ? (
+        // Fiche : une boîte qui remplit le nœud ; l'image prend la place que le texte laisse (rognée, ou réduite si besoin).
+        <div className="card-box">
+          {card.image && <img className="card-image" src={card.image} alt="" draggable={false} />}
+          {content}
+          <CardDetails view={card} />
+        </div>
+      ) : (
+        content
+      )}
     </div>
   );
 }

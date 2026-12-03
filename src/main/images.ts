@@ -65,9 +65,11 @@ export type ImageSource = {
   cover: (pageId: string) => string | null | undefined;
   /** Premier bloc image en haut de la page. */
   firstImageBlock: (pageId: string) => Promise<{ id: string; url: string } | null>;
+  /** Couverture et date de modification relues dans Notion (lecture demandée explicitement). */
+  page: (pageId: string) => Promise<{ cover: string | null; edited: string }>;
 };
 
-type Job = { node: MindmapNode; dataSourceId: string; source: ImageSource };
+type Job = { id: string; edited: string; dataSourceId: string; source: ImageSource; fresh?: boolean };
 const queue = new Map<string, Job>();
 let running = false;
 const changedMindmaps = new Set<string>();
@@ -79,7 +81,7 @@ export function onImagesChanged(fn: (dataSourceId: string) => void) {
   listener = fn;
 }
 
-/** Prévient l'interface (au plus toutes les 2 s) que des images ont changé. */
+/** Prévient l'interface (regroupé sur une demi-seconde) que des images ont changé. */
 function notify(dataSourceId: string) {
   changedMindmaps.add(dataSourceId);
   if (notifyTimer) return;
@@ -87,7 +89,7 @@ function notify(dataSourceId: string) {
     notifyTimer = null;
     for (const id of changedMindmaps) listener(id);
     changedMindmaps.clear();
-  }, 2000);
+  }, 500);
 }
 
 /** Lit en arrière-plan, une page à la fois, les images des nœuds Page modifiés depuis la dernière lecture. */
@@ -96,8 +98,18 @@ export function scheduleImages(dataSourceId: string, nodes: MindmapNode[], sourc
   const now = Date.now();
   for (const node of nodes) {
     if (node.kind !== 'page') continue;
-    if (needsScan(idx[node.id], node.lastEditedTime, source.cover(node.id), now)) queue.set(node.id, { node, dataSourceId, source });
+    if (needsScan(idx[node.id], node.lastEditedTime, source.cover(node.id), now) && !queue.get(node.id)?.fresh)
+      queue.set(node.id, { id: node.id, edited: node.lastEditedTime, dataSourceId, source });
   }
+  void run();
+}
+
+/** Lit tout de suite (en tête de file) l'image d'une page qu'on vient sans doute de modifier dans le panneau. */
+export function scanNow(dataSourceId: string, pageId: string, source: ImageSource): void {
+  const rest = [...queue].filter(([id]) => id !== pageId);
+  queue.clear();
+  queue.set(pageId, { id: pageId, edited: '', dataSourceId, source, fresh: true });
+  for (const [id, job] of rest) queue.set(id, job);
   void run();
 }
 
@@ -125,20 +137,22 @@ async function run() {
 }
 
 /** Lit l'image d'une page ; true si elle a changé. */
-async function scan({ node, source }: Job): Promise<boolean> {
+async function scan(job: Job): Promise<boolean> {
+  const { id, source } = job;
   const idx = loadIndex();
-  const prev = idx[node.id];
-  const cover = source.cover(node.id) ?? null;
-  const found = cover ? { key: sourceKey(cover, null), url: cover } : await source.firstImageBlock(node.id).then((b) => (b ? { key: sourceKey(b.url, b.id), url: b.url } : null));
-  const entry: ImageEntry = { edited: node.lastEditedTime, at: Date.now(), source: found?.key ?? null, file: prev?.file ?? null };
+  const prev = idx[id];
+  const page = job.fresh ? await source.page(id) : { cover: source.cover(id) ?? null, edited: job.edited };
+  const cover = page.cover;
+  const found = cover ? { key: sourceKey(cover, null), url: cover } : await source.firstImageBlock(id).then((b) => (b ? { key: sourceKey(b.url, b.id), url: b.url } : null));
+  const entry: ImageEntry = { edited: page.edited, at: Date.now(), source: found?.key ?? null, file: prev?.file ?? null };
   if (prev && prev.source === entry.source) {
-    idx[node.id] = entry;
+    idx[id] = entry;
     saveIndex();
     return false;
   }
-  entry.file = found ? await download(node.id, found.url) : null;
+  entry.file = found ? await download(id, found.url) : null;
   if (prev?.file && prev.file !== entry.file) fs.rmSync(path.join(dir(), prev.file), { force: true });
-  idx[node.id] = entry;
+  idx[id] = entry;
   saveIndex();
   return (prev?.file ?? null) !== entry.file;
 }

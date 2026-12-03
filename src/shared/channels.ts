@@ -29,6 +29,7 @@ export const CHANNELS = {
   deleteProperty: 'props:delete',
   /** Événement main → interface : images de nœuds lues. */
   imagesUpdatedEvent: 'images:updated',
+  scanNodeImage: 'images:scan',
   peekOpen: 'peek:open',
   peekBounds: 'peek:bounds',
   peekClose: 'peek:close',

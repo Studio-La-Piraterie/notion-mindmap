@@ -588,6 +588,13 @@ export class NotionService {
       }
       return null;
     },
+    page: async (pageId) => {
+      const page = await this.client.pages.retrieve({ page_id: pageId });
+      if (!isFullPage(page)) throw new Error('Réponse partielle pour la page ' + pageId);
+      const { cover } = pageToNode(page as unknown as RawPage);
+      this.covers.set(page.id, cover);
+      return { cover, edited: page.last_edited_time };
+    },
   };
 
   /** Supprimer = mettre à la corbeille Notion : réversible, les liens réapparaissent à la restauration. */

@@ -502,8 +502,12 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
   const peekNode = peek?.nodeId;
   useEffect(() => {
     if (!peekNode) return;
-    return () => void refresh({ silent: true });
-  }, [peekNode, refresh]);
+    return () => {
+      void refresh({ silent: true });
+      // Image ajoutée ou changée dans la page : relue tout de suite, sans attendre la relecture régulière.
+      if (!isTemp(peekNode)) void window.api.scanNodeImage(dsId, peekNode);
+    };
+  }, [peekNode, refresh, dsId]);
 
   // --- Styles (barres d'outils flottantes) ------------------------------------------------
 

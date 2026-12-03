@@ -11,7 +11,7 @@ import { MAX_LINKS, MAX_NAME } from './notion/writes';
 import { changesSince, mergeChanged, RecentlyTrashed } from './notion/incremental';
 import { cleanMindmapName } from './notion/new-mindmap';
 import { canonicalId, cleanEdgeStyleSet, isBoxSize, isColor, isFontSize, isShape, type NodeStylePatch } from '@shared/styles';
-import { attachImages, clearImages, scheduleImages } from './images';
+import { attachImages, clearImages, scanNow, scheduleImages } from './images';
 import { MAX_PROP_NAME, PROP_TYPES, type MindmapSchema, type PropType } from '@shared/props';
 
 let service: { token: string; api: NotionService } | null = null;
@@ -287,6 +287,14 @@ function registerEditing() {
     const r = rememberSchema(dsId, await withToken((api) => api.deleteProperty(dsId, name)));
     if (r.ok) for (const entry of live.values()) entry.fullAt = 0;
     return r;
+  });
+  ipcMain.handle(CHANNELS.scanNodeImage, async (_e, dsId: unknown, id: unknown): Promise<Result<void>> => {
+    if (!isId(dsId) || !isId(id)) return badInput('nœud invalide');
+    const pageId = canonicalId(id) ?? id;
+    // Seulement un nœud Page de la mindmap ouverte.
+    const node = live.get(dsId)?.data.nodes.find((n) => n.id === pageId);
+    if (!node || node.kind !== 'page') return { ok: true, data: undefined };
+    return withToken(async (api) => scanNow(dsId, pageId, api.imageSource));
   });
   ipcMain.handle(CHANNELS.createNode, (_e, input: unknown) => createNode(input));
   ipcMain.handle(CHANNELS.renameNode, async (_e, id: unknown, name: unknown): Promise<Result<void>> => {

@@ -11,8 +11,8 @@ export type ImageEntry = {
   file: string | null;
 };
 
-/** Pas plus d'une lecture par page et par minute. */
-export const RESCAN_MS = 60_000;
+/** Pas plus d'une lecture par page toutes les 15 s (sauf demande explicite : page quittée dans le panneau). */
+export const RESCAN_MS = 15_000;
 
 /** Les liens des fichiers Notion changent à chaque lecture (signature) : on ne garde que le chemin. */
 export function sourceKey(url: string, blockId: string | null): string {

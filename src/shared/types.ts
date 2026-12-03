@@ -187,6 +187,8 @@ export interface MindmapApi {
   deleteProperty(dataSourceId: string, name: string): Promise<Result<MindmapSchema>>;
   /** Prévient que des images de nœuds ont été lues (relire la mindmap pour les afficher). */
   onImagesUpdated(listener: (dataSourceId: string) => void): () => void;
+  /** Relit tout de suite l'image d'un nœud (sa page vient d'être modifiée dans le panneau). */
+  scanNodeImage(dataSourceId: string, pageId: string): Promise<Result<void>>;
 
   // Panneau Notion (side peek).
   /** Ouvre une page Notion dans le panneau ; false si le lien n'est pas une page Notion. */
