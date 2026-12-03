@@ -3,20 +3,9 @@
 Suivi côté utilisateur : ce qui est fait, en cours et à venir. Mis à jour à chaque changement.
 Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
-## Prête, pas encore publiée
-
-### 0.10.0 — Fiches de nœuds et propriétés
-- Les nœuds « page » (formes Arrondi et Rectangle) s'affichent comme une **carte de galerie Notion** : première image de la page (couverture, sinon première image du contenu), icône et titre, **Description**, pastilles des **Tags** et des sélections / statuts, puis les autres valeurs. Ce qui est vide ne prend pas de place ; un nœud sans rien de rempli reste comme avant.
-- Panneau **Propriétés** (touche **P** ou bouton ☰ de la barre de style) : modifier Description, Tags et les propriétés ajoutées depuis l'app ; options cherchées et créées comme dans Notion.
-- **Ajouter une propriété** depuis l'app : Texte, Nombre, Case à cocher, Sélection, Multi-sélection, Statut, Date, URL. Enregistrée dans la base « Nœuds » de Notion ; menu ⋯ pour la masquer sur le canva, la renommer ou la supprimer. Les propriétés ajoutées directement dans Notion ne s'affichent pas sur le canva et l'app n'y touche jamais.
-- Les valeurs modifiées s'annulent avec Ctrl+Z.
-- Fiche redimensionnée : tout reste dans le nœud ; l'image prend la place que le texte laisse (rognée si les proportions changent, réduite si le texte manque de place).
-- Image affichée en ~2 s quand on quitte la page dans le panneau Notion (sinon relue au plus toutes les 15 s quand la page change).
-- Correctif : les nœuds ne dépassent plus leur largeur maximale (240 px) avec un long titre.
-
 ## En cours
 
-Rien : en attente de ta validation pour publier la 0.10.0.
+Rien pour l'instant.
 
 ## À venir
 
@@ -32,6 +21,15 @@ Rien : en attente de ta validation pour publier la 0.10.0.
 ## Versions publiées
 
 Les apps installées se mettent à jour toutes seules à partir de la 0.7.0.
+
+### 0.10.0 — 3 décembre 2026 — Fiches de nœuds et propriétés
+- Les nœuds « page » (formes Arrondi et Rectangle) s'affichent comme une **carte de galerie Notion** : première image de la page (couverture, sinon première image du contenu), icône et titre, **Description**, pastilles des **Tags** et des sélections / statuts, puis les autres valeurs. Ce qui est vide ne prend pas de place ; un nœud sans rien de rempli reste comme avant.
+- Panneau **Propriétés** (touche **P** ou bouton ☰ de la barre de style) : modifier Description, Tags et les propriétés ajoutées depuis l'app ; options cherchées et créées comme dans Notion.
+- **Ajouter une propriété** depuis l'app : Texte, Nombre, Case à cocher, Sélection, Multi-sélection, Statut, Date, URL. Enregistrée dans la base « Nœuds » de Notion ; menu ⋯ pour la masquer sur le canva, la renommer ou la supprimer. Les propriétés ajoutées directement dans Notion ne s'affichent pas sur le canva et l'app n'y touche jamais.
+- Les valeurs modifiées s'annulent avec Ctrl+Z.
+- Fiche redimensionnée : tout reste dans le nœud ; l'image prend la place que le texte laisse (rognée si les proportions changent, réduite si le texte manque de place).
+- Image affichée en ~2 s quand on quitte la page dans le panneau Notion (sinon relue au plus toutes les 15 s quand la page change).
+- Correctif : les nœuds ne dépassent plus leur largeur maximale (240 px) avec un long titre.
 
 ### 0.9.0 — 3 décembre 2026
 - **Nouvelle mindmap depuis l'app** : nom + endroit ; page 🧠 avec le lien « Ouvrir dans Mindmap », la base « Nœuds » et un premier nœud.
