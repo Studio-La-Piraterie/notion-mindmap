@@ -1,5 +1,7 @@
 # Plan — app Mindmap ↔ Notion
 
+Suivi des versions et de ce qui arrive : [ROADMAP.md](ROADMAP.md).
+
 ## Objectif V1
 App Windows (Electron) qui affiche des mindmaps sur un canva infini, où chaque nœud est une page Notion (ou un raccourci vers une page existante). Les pages s'ouvrent dans un panneau latéral avec le vrai éditeur Notion. Tout reste visible et éditable dans Notion sous forme de base de données.
 
