@@ -5,13 +5,7 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-**Qui est connecté** (prochaine version) — fait :
-- Pastilles des personnes qui ont la même mindmap ouverte, en haut à droite du canva (initiales, à leur couleur). Survol : nom et nœud sélectionné ; clic : la vue va sur ce nœud.
-- Le nœud sélectionné par quelqu'un d'autre est entouré à sa couleur, avec son nom au-dessus.
-- Réglages → **Toi** : ton nom et ta couleur (par défaut : le nom du compte Windows et une couleur au hasard).
-- Mis à jour toutes les 15 à 30 s via une base Notion « Mindmap · Qui est connecté » que l'app crée dans la page racine (ne pas la modifier).
-- Le menu **Propriétés** s'ouvre maintenant sous son bouton, comme un menu déroulant ; il se ferme au clic ailleurs ou avec Échap.
-- Retirer la page racine dans les Réglages demande confirmation (comme supprimer le token).
+Rien pour l'instant.
 
 ## À venir
 
@@ -26,6 +20,14 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 ## Versions publiées
 
 Les apps installées se mettent à jour toutes seules à partir de la 0.7.0.
+
+### 0.12.0 — 4 décembre 2026 — Qui est connecté
+- Pastilles des personnes qui ont la même mindmap ouverte, en haut à droite du canva (initiales, à leur couleur). Survol : nom et nœud sélectionné ; clic : la vue va sur ce nœud.
+- Le nœud sélectionné par quelqu'un d'autre est entouré à sa couleur, avec son nom au-dessus.
+- Réglages → **Toi** : ton nom et ta couleur (par défaut : le nom du compte Windows et une couleur au hasard).
+- Mis à jour toutes les 15 à 30 s via une base Notion « Mindmap · Qui est connecté » que l'app crée dans la page racine (ne pas la modifier).
+- Le menu **Propriétés** s'ouvre maintenant sous son bouton, comme un menu déroulant ; il se ferme au clic ailleurs ou avec Échap.
+- Retirer la page racine dans les Réglages demande confirmation (comme supprimer le token).
 
 ### 0.11.0 — 4 décembre 2026 — Finitions
 - La question « Mettre … à la corbeille Notion ? » ne s'affiche plus que pour les nœuds Page : post-its, textes et raccourcis se suppriment directement (Ctrl+Z pour annuler).
