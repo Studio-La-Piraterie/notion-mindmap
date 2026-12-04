@@ -5,10 +5,7 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-- **Modifications en même temps** : juste avant d'écrire, l'app relit le nœud dans Notion.
-  - Tags (et multi-sélections) : seuls tes ajouts et retraits sont appliqués, ceux des autres sont gardés.
-  - Nom, description, texte, nombre, date, sélection… : si quelqu'un l'avait changé entre-temps, ta version est enregistrée et un message jaune prévient (avec sa version, et son nom s'il avait ce nœud sélectionné) ; **Ctrl+Z** remet sa version.
-- Aide **Raccourcis** plus lisible : rangée par thème (Créer, Modifier, Sélectionner, Naviguer), touches à gauche, action à droite ; le bouton pour la fermer est au même endroit que pour l'ouvrir.
+Rien pour l'instant.
 
 ## À venir
 
@@ -23,6 +20,12 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 ## Versions publiées
 
 Les apps installées se mettent à jour toutes seules à partir de la 0.7.0.
+
+### 0.13.0 — 4 décembre 2026 — Modifications en même temps
+- **Modifications en même temps** : juste avant d'écrire, l'app relit le nœud dans Notion.
+  - Tags (et multi-sélections) : seuls tes ajouts et retraits sont appliqués, ceux des autres sont gardés.
+  - Nom, description, texte, nombre, date, sélection… : si quelqu'un l'avait changé entre-temps, ta version est enregistrée et un message jaune prévient (avec sa version, et son nom s'il avait ce nœud sélectionné) ; **Ctrl+Z** remet sa version.
+- Aide **Raccourcis** plus lisible : rangée par thème (Créer, Modifier, Sélectionner, Naviguer), touches à gauche, action à droite ; le bouton pour la fermer est au même endroit que pour l'ouvrir.
 
 ### 0.12.0 — 4 décembre 2026 — Qui est connecté
 - Pastilles des personnes qui ont la même mindmap ouverte, en haut à droite du canva (initiales, à leur couleur). Survol : nom et nœud sélectionné ; clic : la vue va sur ce nœud.
