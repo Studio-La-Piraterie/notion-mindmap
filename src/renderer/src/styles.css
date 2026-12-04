@@ -181,9 +181,28 @@ button.tb-item.active { background: color-mix(in srgb, var(--accent) 12%, transp
 
 .toolbar-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 2px; }
 .canvas-help { font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--panel) 85%, transparent); padding: 4px 10px; border-radius: 6px; }
-.canvas-help summary { color: var(--muted); }
-.canvas-help ul { margin: 6px 0 2px; padding-left: 16px; line-height: 1.7; }
-.canvas-help kbd { font: inherit; font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; background: var(--panel); }
+/* Aide « Raccourcis » : le bouton reste en bas, la fiche s'ouvre au-dessus. */
+.shortcuts-host { margin-bottom: 10px; }
+.shortcuts { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.shortcuts-card {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 28px; width: min(760px, calc(100vw - 340px));
+  max-height: calc(100vh - 220px); overflow-y: auto; padding: 14px 18px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+  font-size: 12.5px; color: var(--text); cursor: default;
+}
+.shortcuts-card h3 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.shortcuts-card dl { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 5px 12px; margin: 0; align-items: baseline; }
+.shortcuts-card dt { color: var(--muted); white-space: nowrap; text-align: right; }
+.shortcuts-card dd { margin: 0; line-height: 1.4; }
+.shortcuts-card kbd, .canvas-help kbd {
+  display: inline-block; min-width: 18px; padding: 1px 5px; font: inherit; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center;
+  color: var(--text); background: #fff; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px;
+}
+button.shortcuts-toggle {
+  padding: 4px 12px; font-size: 12px; color: var(--muted); border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border);
+}
+button.shortcuts-toggle.open, button.shortcuts-toggle:hover { color: var(--text); }
 .react-flow__edge-path { stroke: #9b9a97; stroke-width: 1.5; }
 /* Les boutons de React Flow gardent leur style propre (le style global des boutons écrase leurs icônes). */
 .react-flow__controls-button { padding: 4px; border-radius: 0; min-width: 0; }

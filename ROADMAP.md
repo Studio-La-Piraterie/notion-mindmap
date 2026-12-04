@@ -5,7 +5,7 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-Rien pour l'instant.
+- Aide **Raccourcis** plus lisible : rangée par thème (Créer, Modifier, Sélectionner, Naviguer), touches à gauche, action à droite ; le bouton pour la fermer est au même endroit que pour l'ouvrir, et elle reste ouverte ou fermée d'une fois sur l'autre.
 
 ## À venir
 

@@ -28,6 +28,7 @@ import { EdgeStyleToolbar, NodeStyleToolbar, type EdgeToolbarActions, type NodeT
 import { useMindmapSync, type SyncState } from '../canvas/useMindmapSync';
 import { PeekPanel } from '../canvas/PeekPanel';
 import { ShortcutPicker } from '../canvas/ShortcutPicker';
+import { ShortcutsHelp } from '../canvas/ShortcutsHelp';
 import { PropsPanel, type PropsPanelActions } from '../canvas/PropsPanel';
 import { plainId, PresenceBar, PresenceContext, viewersByNode } from '../canvas/Presence';
 import { nodeValue, renamePropValues, schemaAfter, setSchema, type PropAction } from '../canvas/card';
@@ -829,34 +830,15 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
                   {!moving && !editingEdgeId && selected.length === 0 && selectedEdges.length > 0 && (
                     <EdgeStyleToolbar edges={selectedEdges} actions={edgeActions} />
                   )}
-                  <Panel position="bottom-center" className="canvas-help">
-                    {nodes.length === 0 ? (
+                  {nodes.length === 0 ? (
+                    <Panel position="bottom-center" className="canvas-help">
                       <b>Mindmap vide : double-clique sur le fond pour créer le premier nœud.</b>
-                    ) : (
-                      <details>
-                        <summary>Raccourcis</summary>
-                        <ul>
-                          <li>
-                            Double-clic sur le fond : nouveau nœud · <kbd>N</kbd> : post-it · <kbd>T</kbd> : texte (sous la souris)
-                          </li>
-                          <li><kbd>R</kbd> : raccourci vers une page Notion existante (ou un lien), enfant du nœud sélectionné s'il y en a un</li>
-                          <li><kbd>Tab</kbd> : ajouter un enfant au nœud sélectionné (aussi pendant la saisie du nom)</li>
-                          <li><kbd>F2</kbd> ou <kbd>Entrée</kbd> : renommer · <kbd>Échap</kbd> : annuler la saisie</li>
-                          <li>Sélectionner un nœud ou une flèche : barre de style au-dessus (forme, couleur, texte…)</li>
-                          <li><kbd>P</kbd> : propriétés du nœud sélectionné (description, tags, propriétés ajoutées depuis l'app)</li>
-                          <li>Tirer un coin ou un bord d'un nœud sélectionné : le redimensionner</li>
-                          <li>Tirer depuis le point bleu d'un nœud vers un autre : flèche · double-clic sur une flèche : son texte</li>
-                          <li><kbd>Suppr</kbd> : supprimer la sélection (nœuds → corbeille Notion, ou flèches)</li>
-                          <li>Glisser sur le fond : sélectionner plusieurs éléments · <kbd>Ctrl</kbd> + clic : ajouter à la sélection</li>
-                          <li>Clic droit ou clic molette + glisser : déplacer la vue · molette : zoom</li>
-                          <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> : annuler · <kbd>Ctrl</kbd>+<kbd>Y</kbd> : rétablir</li>
-                          <li><kbd>Ctrl</kbd>+<kbd>A</kbd> : tout sélectionner · <kbd>Échap</kbd> : tout désélectionner</li>
-                          <li>Double-clic sur un nœud : ouvrir sa page dans le panneau ; panneau ouvert, un clic suffit</li>
-                          <li>Double-clic sur un texte : le modifier · <kbd>Échap</kbd> : fermer le panneau</li>
-                        </ul>
-                      </details>
-                    )}
-                  </Panel>
+                    </Panel>
+                  ) : (
+                    <Panel position="bottom-center" className="shortcuts-host">
+                      <ShortcutsHelp />
+                    </Panel>
+                  )}
                 </ReactFlow>
               </EdgeEditorContext.Provider>
               </PresenceContext.Provider>
