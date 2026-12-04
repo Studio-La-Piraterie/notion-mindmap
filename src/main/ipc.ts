@@ -1,6 +1,6 @@
 // Canaux IPC entre l'interface et le processus principal. Tout renvoie un Result (jamais d'exception).
 import { ipcMain } from 'electron';
-import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodeKind, NodePosition, PageHit, PlaceHit, PlaceNode, Result, SaveSettingsInput, SettingsState } from '@shared/types';
+import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodeKind, NodePosition, PageHit, PlaceHit, PlaceNode, PresenceState, Result, SaveSettingsInput, SettingsState } from '@shared/types';
 import { parsePageId } from '@shared/notion-ids';
 import { CHANNELS } from '@shared/channels';
 import { settings } from './settings';
@@ -14,6 +14,7 @@ import { cleanMindmapName } from './notion/new-mindmap';
 import { canonicalId, cleanEdgeStyleSet, isBoxSize, isColor, isFontSize, isShape, type NodeStylePatch } from '@shared/styles';
 import { attachImages, clearImages, scanNow, scheduleImages } from './images';
 import { MAX_PROP_NAME, PROP_TYPES, type MindmapSchema, type PropType } from '@shared/props';
+import { Presence } from './presence';
 
 let service: { token: string; api: NotionService } | null = null;
 function notion(token: string): NotionService {
@@ -28,8 +29,14 @@ async function state(): Promise<SettingsState> {
     rootPage: settings.getRootPage(),
     encryptionAvailable: await settings.encryptionAvailable(),
     background: settings.getBackground(),
+    me: settings.getMe(),
   };
 }
+
+const MAX_ME_NAME = 60;
+
+/** Qui est connecté (créé à l'enregistrement des canaux). */
+let presence: Presence | null = null;
 
 /** Appelé quand le réglage « démarrage de Windows » change (installé par le processus principal). */
 let onBackgroundChange: (on: boolean) => void = () => undefined;
@@ -51,12 +58,19 @@ async function saveSettings(input: SaveSettingsInput): Promise<Result<SettingsSt
     settings.setBackground(input.background);
     onBackgroundChange(input.background);
   }
+  if (input.me !== undefined) {
+    const name = typeof input.me?.name === 'string' ? input.me.name.trim() : '';
+    if (!name || name.length > MAX_ME_NAME || !isColor(input.me.color)) return fail('invalid_input', `Donne un nom (${MAX_ME_NAME} caractères au plus) et une couleur.`);
+    settings.setMe({ name, color: input.me.color });
+    presence?.meChanged();
+  }
   const newToken = input.token?.trim();
   if (newToken !== undefined && newToken !== '') {
     if (!(await settings.encryptionAvailable())) return fail('encryption_unavailable', 'Le chiffrement Windows (safeStorage) est indisponible : impossible d’enregistrer le token en sécurité.');
     const name = await guard(() => notion(newToken).whoAmI());
     if (!name.ok) return name;
     await settings.setToken(newToken, name.data);
+    presence?.reset();
     cache.clear();
     clearImages();
   }
@@ -332,8 +346,27 @@ function registerEditing() {
   });
 }
 
-export function registerIpc(opts: { onBackgroundChange: (on: boolean) => void; takeOpenRequest: () => Result<MindmapSummary> | null }) {
+export function registerIpc(opts: {
+  onBackgroundChange: (on: boolean) => void;
+  takeOpenRequest: () => Result<MindmapSummary> | null;
+  sendPresence: (state: PresenceState) => void;
+  windowVisible: () => boolean;
+}) {
   onBackgroundChange = opts.onBackgroundChange;
+  presence = new Presence(
+    async () => {
+      const token = await settings.getToken();
+      return token ? notion(token) : null;
+    },
+    opts.sendPresence,
+    opts.windowVisible,
+  );
+  ipcMain.on(CHANNELS.setPresence, (_e, where: unknown) => {
+    const w = where as { dataSourceId?: unknown; nodeId?: unknown } | null;
+    if (w === null) return presence?.set(null);
+    if (!w || !isId(w.dataSourceId) || (w.nodeId !== null && !isId(w.nodeId))) return;
+    presence?.set({ dataSourceId: w.dataSourceId, nodeId: (w.nodeId as string | null) ?? null });
+  });
   registerEditing();
   ipcMain.handle(CHANNELS.createMindmap, (_e, input: unknown) => createMindmap(input));
   ipcMain.handle(CHANNELS.searchPlaces, async (_e, query: unknown): Promise<Result<PlaceHit[]>> => {
@@ -356,6 +389,8 @@ export function registerIpc(opts: { onBackgroundChange: (on: boolean) => void; t
   ipcMain.handle(CHANNELS.saveSettings, (_e, input: SaveSettingsInput) => saveSettings(input ?? {}));
   ipcMain.handle(CHANNELS.clearToken, async (): Promise<Result<SettingsState>> => {
     settings.clearToken();
+    presence?.set(null);
+    presence?.reset();
     cache.clear();
     clearImages();
     live.clear();

@@ -1,6 +1,9 @@
 import { SHARE_HOWTO } from '@shared/help';
 import { useState, type FormEvent } from 'react';
 import type { AppError, SaveSettingsInput, SettingsState } from '@shared/types';
+import { COLORS, COLOR_LABELS } from '@shared/styles';
+import { PALETTE } from '../canvas/palette';
+import { initials } from '../canvas/Presence';
 
 type Props = {
   settings: SettingsState;
@@ -9,12 +12,16 @@ type Props = {
   onDone: () => void;
 };
 
-type Section = 'token' | 'root' | 'background';
+type Section = 'token' | 'root' | 'background' | 'me';
+
+const REMOVE_ROOT_QUESTION =
+  'Retirer la page racine ? Tes mindmaps ne sont pas touchées, mais « Nouvelle mindmap » ne proposera plus d’endroit par défaut ni l’arbre de cette page.';
 
 export function SettingsScreen({ settings, notice, onChange, onDone }: Props) {
   const [editingToken, setEditingToken] = useState(!settings.hasToken);
   const [token, setToken] = useState('');
   const [rootPage, setRootPage] = useState('');
+  const [myName, setMyName] = useState(settings.me.name);
   const [busy, setBusy] = useState<Section | null>(null);
   const [error, setError] = useState<{ section: Section; error: AppError } | null>(null);
 
@@ -112,10 +119,47 @@ export function SettingsScreen({ settings, notice, onChange, onDone }: Props) {
       </section>
 
       <section className="card">
+        <h2>Toi</h2>
+        <p className="hint">Nom et couleur montrés aux autres quand vous avez la même mindmap ouverte.</p>
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (myName.trim()) save('me', { me: { name: myName, color: settings.me.color } });
+          }}
+        >
+          <span className="presence-avatar me-avatar" style={{ background: PALETTE[settings.me.color].stroke }} aria-hidden>
+            {initials(myName || settings.me.name)}
+          </span>
+          <input type="text" maxLength={60} value={myName} onChange={(e) => setMyName(e.target.value)} aria-label="Ton nom" />
+          <button type="submit" className="primary" disabled={!myName.trim() || myName.trim() === settings.me.name || busy !== null}>
+            Enregistrer
+          </button>
+        </form>
+        <div className="me-colors" role="radiogroup" aria-label="Ta couleur">
+          {COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={settings.me.color === c}
+              className={`tb-color${settings.me.color === c ? ' active' : ''}`}
+              title={COLOR_LABELS[c]}
+              disabled={busy !== null}
+              onClick={() => save('me', { me: { name: settings.me.name, color: c } })}
+            >
+              <span className="tb-swatch" style={{ background: PALETTE[c].stroke }} />
+            </button>
+          ))}
+        </div>
+        {error?.section === 'me' && <div className="alert error">{error.error.message}</div>}
+      </section>
+
+      <section className="card">
         <h2>Page racine</h2>
         <p className="hint">
-          Endroit proposé par défaut pour les nouvelles mindmaps (on peut en choisir un autre à la création). Elle doit être partagée avec la
-          connexion Notion. {SHARE_HOWTO}
+          Endroit proposé par défaut pour les nouvelles mindmaps (on peut en choisir un autre à la création), et où l’app crée la base
+          « Qui est connecté ». Elle doit être partagée avec la connexion Notion. {SHARE_HOWTO}
         </p>
         {settings.rootPage && (
           <div className="row">
@@ -126,7 +170,11 @@ export function SettingsScreen({ settings, notice, onChange, onDone }: Props) {
               </a>
             </span>
             <span className="spacer" />
-            <button onClick={() => save('root', { rootPage: '' })} disabled={busy !== null}>
+            <button
+              className="danger"
+              onClick={() => confirm(REMOVE_ROOT_QUESTION) && save('root', { rootPage: '' })}
+              disabled={busy !== null}
+            >
               Retirer
             </button>
           </div>

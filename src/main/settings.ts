@@ -1,8 +1,11 @@
 // Réglages persistants : token Notion chiffré (safeStorage / DPAPI) + page racine.
 import { app, safeStorage } from 'electron';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import type { PageRef } from '@shared/types';
+import type { Me, PageRef } from '@shared/types';
+import { COLORS, isColor } from '@shared/styles';
 
 type StoredSettings = {
   /** Token chiffré par safeStorage, en base64. Jamais stocké en clair. */
@@ -11,7 +14,23 @@ type StoredSettings = {
   rootPage?: PageRef;
   /** Lancement au démarrage de Windows + zone de notification. */
   background?: boolean;
+  /** Nom et couleur montrés aux autres. */
+  me?: Me;
+  /** Identifiant de ce poste dans la base « Qui est connecté ». */
+  session?: string;
+  /** Base « Qui est connecté » et ligne de ce poste (propres au token). */
+  presence?: { dataSourceId: string; rowId: string | null };
 };
+
+/** Nom par défaut : le nom du compte Windows. */
+function defaultName(): string {
+  try {
+    const n = os.userInfo().username.trim();
+    return n ? n.charAt(0).toUpperCase() + n.slice(1) : 'Moi';
+  } catch {
+    return 'Moi';
+  }
+}
 
 const file = () => path.join(app.getPath('userData'), 'settings.json');
 
@@ -54,12 +73,13 @@ export const settings = {
 
   async setToken(token: string, connectionName: string) {
     const enc = await safeStorage.encryptStringAsync(token);
-    write({ ...read(), tokenEncrypted: enc.toString('base64'), connectionName });
+    const { presence: _p, ...rest } = read(); // autre token, peut-être autre espace de travail
+    write({ ...rest, tokenEncrypted: enc.toString('base64'), connectionName });
     tokenCache = token;
   },
 
   clearToken() {
-    const { tokenEncrypted: _t, connectionName: _c, ...rest } = read();
+    const { tokenEncrypted: _t, connectionName: _c, presence: _p, ...rest } = read();
     write(rest);
     tokenCache = null;
   },
@@ -68,6 +88,30 @@ export const settings = {
   getRootPage: () => read().rootPage ?? null,
   getBackground: () => read().background === true,
   setBackground: (on: boolean) => write({ ...read(), background: on }),
+
+  /** Nom et couleur montrés aux autres (choisis au hasard la première fois, puis gardés). */
+  getMe(): Me {
+    const s = read();
+    if (s.me && typeof s.me.name === 'string' && isColor(s.me.color)) return s.me;
+    const palette = COLORS.filter((c) => c !== 'gray');
+    const me: Me = { name: defaultName(), color: palette[Math.floor(Math.random() * palette.length)] };
+    write({ ...s, me });
+    return me;
+  },
+  setMe: (me: Me) => write({ ...read(), me }),
+
+  getSession(): string {
+    const s = read();
+    if (s.session) return s.session;
+    const session = randomUUID();
+    write({ ...s, session });
+    return session;
+  },
+  getPresence: () => read().presence ?? null,
+  setPresence(p: StoredSettings['presence'] | null) {
+    const { presence: _p, ...rest } = read();
+    write(p ? { ...rest, presence: p } : rest);
+  },
 
   setRootPage(page: PageRef | null) {
     const { rootPage: _r, ...rest } = read();

@@ -1,7 +1,6 @@
 // Panneau « Propriétés » d'un nœud Page (comme en haut d'une page Notion) : Description, Tags et propriétés
 // ajoutées depuis l'app ; modifier les valeurs, ajouter / renommer / masquer / supprimer une propriété.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Panel } from '@xyflow/react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { MindmapNode } from '@shared/types';
 import {
   cleanPropName,
@@ -41,32 +40,47 @@ function useOutside(open: boolean, onClose: () => void) {
   return ref;
 }
 
+/** Menu déroulant sous le bouton Propriétés de la barre du nœud. */
 export function PropsPanel({ node, schema, actions }: { node: MindmapNode; schema: MindmapSchema; actions: PropsPanelActions }) {
   const set = (name: string) => (v: PropValue) => actions.setValues({ [name]: v });
+  const ref = useRef<HTMLDivElement>(null);
+  // Le menu s'arrête au bas de la fenêtre (il défile au-delà).
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = ref.current;
+      if (el) el.style.maxHeight = `${Math.max(180, window.innerHeight - el.getBoundingClientRect().top - 12)}px`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
   return (
-    <Panel position="top-right" className="props-panel-host">
-      <div className="props-panel nodrag nopan nowheel nokey" onDoubleClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
-        <div className="pp-head">
-          <span className="pp-title" title={node.name}>
-            {node.icon && <span>{node.icon} </span>}
-            {node.name || 'Sans titre'}
-          </span>
-          <button type="button" className="pp-close" title="Fermer (Échap)" onClick={actions.close}>
-            ×
-          </button>
-        </div>
-        <Row icon="≡" name={DESCRIPTION}>
-          <TextValue multiline value={nodeValue(node, DESCRIPTION, 'text') as string | null} onCommit={set(DESCRIPTION)} />
-        </Row>
-        <Row icon="☰" name={TAGS}>
-          <OptionsValue multi options={schema.tags} value={nodeValue(node, TAGS, 'multi_select')} onCommit={set(TAGS)} />
-        </Row>
-        {schema.props.map((def) => (
-          <PropRow key={def.name} def={def} schema={schema} value={nodeValue(node, def.name, def.type)} onCommit={set(def.name)} onAction={actions.propAction} />
-        ))}
-        <AddProperty schema={schema} onAdd={(name, type) => actions.propAction({ t: 'add', name, type })} />
+    <div
+      ref={ref}
+      className="props-panel tb-props nodrag nopan nowheel nokey"
+      onDoubleClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.stopPropagation()}
+    >
+      <div className="pp-head">
+        <span className="pp-title" title={node.name}>
+          {node.icon && <span>{node.icon} </span>}
+          {node.name || 'Sans titre'}
+        </span>
+        <button type="button" className="pp-close" title="Fermer (Échap)" onClick={actions.close}>
+          ×
+        </button>
       </div>
-    </Panel>
+      <Row icon="≡" name={DESCRIPTION}>
+        <TextValue multiline value={nodeValue(node, DESCRIPTION, 'text') as string | null} onCommit={set(DESCRIPTION)} />
+      </Row>
+      <Row icon="☰" name={TAGS}>
+        <OptionsValue multi options={schema.tags} value={nodeValue(node, TAGS, 'multi_select')} onCommit={set(TAGS)} />
+      </Row>
+      {schema.props.map((def) => (
+        <PropRow key={def.name} def={def} schema={schema} value={nodeValue(node, def.name, def.type)} onCommit={set(def.name)} onAction={actions.propAction} />
+      ))}
+      <AddProperty schema={schema} onAdd={(name, type) => actions.propAction({ t: 'add', name, type })} />
+    </div>
   );
 }
 

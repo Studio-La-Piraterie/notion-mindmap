@@ -32,6 +32,10 @@ export const CHANNELS = {
   scanNodeImage: 'images:scan',
   /** Interface → main : nombre d'écritures Notion en attente (avertir avant de quitter). */
   pendingWrites: 'sync:pending',
+  /** Interface → main : mindmap ouverte et nœud sélectionné. */
+  setPresence: 'presence:set',
+  /** Événement main → interface : qui est connecté. */
+  presenceEvent: 'presence:update',
   peekOpen: 'peek:open',
   peekBounds: 'peek:bounds',
   peekClose: 'peek:close',

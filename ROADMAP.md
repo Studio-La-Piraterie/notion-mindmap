@@ -5,7 +5,13 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-Rien pour l'instant.
+**Qui est connecté** (prochaine version) — fait :
+- Pastilles des personnes qui ont la même mindmap ouverte, en haut à droite du canva (initiales, à leur couleur). Survol : nom et nœud sélectionné ; clic : la vue va sur ce nœud.
+- Le nœud sélectionné par quelqu'un d'autre est entouré à sa couleur, avec son nom au-dessus.
+- Réglages → **Toi** : ton nom et ta couleur (par défaut : le nom du compte Windows et une couleur au hasard).
+- Mis à jour toutes les 15 à 30 s via une base Notion « Mindmap · Qui est connecté » que l'app crée dans la page racine (ne pas la modifier).
+- Le menu **Propriétés** s'ouvre maintenant sous son bouton, comme un menu déroulant ; il se ferme au clic ailleurs ou avec Échap.
+- Retirer la page racine dans les Réglages demande confirmation (comme supprimer le token).
 
 ## À venir
 
@@ -14,7 +20,7 @@ Rien pour l'instant.
 ## Hors V1
 
 - Mise en page automatique.
-- Temps réel via webhooks (nécessite un serveur).
+- Curseurs des autres en direct, et changements en temps réel (nécessite un service temps réel ou un serveur).
 - Version Mac.
 
 ## Versions publiées

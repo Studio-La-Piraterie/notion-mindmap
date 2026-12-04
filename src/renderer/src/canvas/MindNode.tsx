@@ -5,6 +5,7 @@ import type { MindFlowNode } from './flow';
 import { DEFAULT_STICKY, PALETTE } from './palette';
 import type { MindmapSchema } from '@shared/props';
 import { cardView, chipBackground, hasCardContent, isCardNode, type CardView } from './card';
+import { personColor, plainId, PresenceContext } from './Presence';
 
 /** Actions de l'éditeur accessibles depuis un nœud (saisie du nom, redimensionnement). */
 export type NodeEditor = {
@@ -27,6 +28,8 @@ export const POLYGONS: Partial<Record<NodeShape, [number, number][]>> = {
 
 export function MindNode({ data, selected }: NodeProps<MindFlowNode>) {
   const editor = useContext(NodeEditorContext);
+  // Nœud sélectionné par quelqu'un d'autre : contour à sa couleur et son nom.
+  const viewers = useContext(PresenceContext).get(plainId(data.node.id));
   const connecting = useConnection((c) => c.inProgress);
   const n = data.node;
   const text = n.kind === 'text';
@@ -63,7 +66,9 @@ export function MindNode({ data, selected }: NodeProps<MindFlowNode>) {
     data.pending && 'pending',
     data.open && 'open',
     connecting && 'connecting',
+    viewers && 'viewed',
   ];
+  if (viewers) style['--viewer'] = personColor(viewers[0]);
   const content = (
     <div className="mind-content">
       {n.icon && !text && <span className="mind-icon">{n.icon}</span>}
@@ -90,6 +95,11 @@ export function MindNode({ data, selected }: NodeProps<MindFlowNode>) {
         <svg className="mind-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           <polygon points={polygon.map((p) => p.join(',')).join(' ')} vectorEffect="non-scaling-stroke" />
         </svg>
+      )}
+      {viewers && (
+        <span className="viewer-tag" style={{ background: personColor(viewers[0]) }}>
+          {viewers.map((v) => v.name).join(', ')}
+        </span>
       )}
       {/* Cible : tout le nœud, actif seulement pendant qu'on tire une flèche. Source : le point à droite. */}
       <Handle type="target" position={Position.Left} className="drop-handle" isConnectableStart={false} />

@@ -37,6 +37,7 @@ import {
 import { existsSync } from 'node:fs';
 import type { ImageSource } from '../images';
 import { toAppError } from './errors';
+import { isPresenceSchema, PRESENCE_DB_TITLE, PRESENCE_DESCRIPTION, PRESENCE_ICON, presenceFilter, presenceProperties, presenceRow, type PresenceBeat } from './presence';
 import { addOptionsUpdate, newPropConfig, readSchema, SYSTEM_PROPS, valuePayload, type RawProp } from './props-schema';
 
 /**
@@ -352,6 +353,51 @@ export class NotionService {
     if (!isFullDataSource(ds)) throw new Error('Réponse partielle à la création de la mindmap');
     await this.createNode({ dataSourceId: dsId, name: firstNode.slice(0, 2000), x: 0, y: 0 });
     return mindmapSummary(page, ds, db.id);
+  }
+
+  // --- Présence (qui est connecté) -----------------------------------------------------------
+
+  /** Base « Qui est connecté » déjà créée (la plus ancienne si plusieurs ont été créées en même temps), ou null. */
+  async findPresenceSource(): Promise<string | null> {
+    const res = await this.client.search({ query: PRESENCE_DB_TITLE, filter: { property: 'object', value: 'data_source' }, page_size: 20 });
+    const found = res.results.filter(
+      (r): r is DataSourceObjectResponse => isFullDataSource(r) && !r.in_trash && isPresenceSchema(r.properties as Record<string, { type?: string }>),
+    );
+    return found.sort((a, b) => a.created_time.localeCompare(b.created_time))[0]?.id ?? null;
+  }
+
+  /** Crée la base « Qui est connecté » dans une page (la page racine). */
+  async createPresenceSource(parentPageId: string): Promise<string> {
+    const db = await this.client.databases.create({
+      parent: { type: 'page_id', page_id: parentPageId },
+      icon: { type: 'emoji', emoji: PRESENCE_ICON as never },
+      title: [text(PRESENCE_DB_TITLE)] as never,
+      description: [text(PRESENCE_DESCRIPTION)] as never,
+      initial_data_source: { properties: presenceProperties() as never },
+    });
+    if (!isFullDatabase(db) || !db.data_sources[0]) throw new Error('Réponse partielle à la création de la base « Qui est connecté »');
+    return db.data_sources[0].id;
+  }
+
+  /** Met à jour la ligne de ce poste (la crée si besoin) ; renvoie son id. */
+  async writePresence(dataSourceId: string, rowId: string | null, beat: PresenceBeat): Promise<string> {
+    const properties = presenceRow(beat) as never;
+    if (rowId) {
+      try {
+        await this.client.pages.update({ page_id: rowId, properties });
+        return rowId;
+      } catch (e) {
+        if (toAppError(e).code !== 'not_found') throw e; // ligne supprimée ou à la corbeille : on en crée une autre
+      }
+    }
+    const page = await this.client.pages.create({ parent: { type: 'data_source_id', data_source_id: dataSourceId }, properties });
+    return page.id;
+  }
+
+  /** Lignes récentes d'une mindmap (une requête). */
+  async readPresence(dataSourceId: string, mindmap: string, now: number): Promise<unknown[]> {
+    const res = await this.client.dataSources.query({ data_source_id: dataSourceId, page_size: 50, filter: presenceFilter(mindmap, now) as never });
+    return res.results;
   }
 
   // --- Écriture (étape 3) ---------------------------------------------------------------

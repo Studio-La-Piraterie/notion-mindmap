@@ -1,6 +1,6 @@
 // Pont sécurisé : expose à l'interface uniquement les fonctions de MindmapApi.
 import { contextBridge, ipcRenderer } from 'electron';
-import type { MindmapApi, PeekState } from '@shared/types';
+import type { MindmapApi, PeekState, PresenceState } from '@shared/types';
 import { CHANNELS } from '@shared/channels';
 
 const api: MindmapApi = {
@@ -36,6 +36,12 @@ const api: MindmapApi = {
   deleteProperty: (dsId, name) => ipcRenderer.invoke(CHANNELS.deleteProperty, dsId, name),
   scanNodeImage: (dsId, id) => ipcRenderer.invoke(CHANNELS.scanNodeImage, dsId, id),
   reportPendingWrites: (count) => ipcRenderer.send(CHANNELS.pendingWrites, count),
+  setPresence: (where) => ipcRenderer.send(CHANNELS.setPresence, where),
+  onPresence: (listener) => {
+    const handler = (_e: unknown, state: PresenceState) => listener(state);
+    ipcRenderer.on(CHANNELS.presenceEvent, handler);
+    return () => ipcRenderer.removeListener(CHANNELS.presenceEvent, handler);
+  },
   onImagesUpdated: (listener) => {
     const handler = (_e: unknown, dsId: string) => listener(dsId);
     ipcRenderer.on(CHANNELS.imagesUpdatedEvent, handler);

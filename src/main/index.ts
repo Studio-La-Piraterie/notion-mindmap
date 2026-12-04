@@ -136,7 +136,12 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     handleImageProtocol();
     onImagesChanged((id) => mainWindow?.webContents.send(CHANNELS.imagesUpdatedEvent, id));
-    registerIpc({ onBackgroundChange: (on) => background.apply(on), takeOpenRequest });
+    registerIpc({
+      onBackgroundChange: (on) => background.apply(on),
+      takeOpenRequest,
+      sendPresence: (state) => mainWindow?.webContents.send(CHANNELS.presenceEvent, state),
+      windowVisible: () => !!mainWindow && mainWindow.isVisible() && !mainWindow.isMinimized(),
+    });
     registerPeekIpc(() => peek);
     background.apply(settings.getBackground());
     createWindow(startHidden());

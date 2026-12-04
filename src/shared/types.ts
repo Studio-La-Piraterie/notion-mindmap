@@ -30,7 +30,21 @@ export type SettingsState = {
   encryptionAvailable: boolean;
   /** Lancement au démarrage de Windows et icône dans la zone de notification. */
   background: boolean;
+  /** Nom et couleur montrés aux autres (qui est connecté). */
+  me: Me;
 };
+
+export type Me = { name: string; color: ColorName };
+
+/** Quelqu'un d'autre qui a la mindmap ouverte. */
+export type PresencePerson = { session: string; name: string; color: ColorName; /** Nœud sélectionné (id sans tirets). */ nodeId: string | null };
+
+/** Qui est connecté sur la mindmap ouverte (envoyé par le processus principal). */
+export type PresenceState =
+  | { status: 'ok'; dataSourceId: string; people: PresencePerson[] }
+  /** Pas de base « Qui est connecté » et pas de page racine où la créer. */
+  | { status: 'no_root'; dataSourceId: string }
+  | { status: 'error'; dataSourceId: string; message: string };
 
 export type SaveSettingsInput = {
   /** Nouveau token ; absent = garder l'actuel. Jamais renvoyé à l'interface. */
@@ -39,6 +53,8 @@ export type SaveSettingsInput = {
   rootPage?: string;
   /** Activer / couper le lancement au démarrage de Windows ; absent = garder. */
   background?: boolean;
+  /** Nom et couleur montrés aux autres ; absent = garder. */
+  me?: Me;
 };
 
 export type MindmapSummary = {
@@ -196,6 +212,10 @@ export interface MindmapApi {
   scanNodeImage(dataSourceId: string, pageId: string): Promise<Result<void>>;
   /** Signale le nombre d'écritures Notion en attente (le processus principal prévient avant de quitter). */
   reportPendingWrites(count: number): void;
+  /** Mindmap ouverte et nœud sélectionné, montrés aux autres (null : plus de mindmap ouverte). */
+  setPresence(where: { dataSourceId: string; nodeId: string | null } | null): void;
+  /** Qui est connecté sur la mindmap ouverte (relu toutes les 15 s environ). */
+  onPresence(listener: (state: PresenceState) => void): () => void;
 
   // Panneau Notion (side peek).
   /** Ouvre une page Notion dans le panneau ; false si le lien n'est pas une page Notion. */

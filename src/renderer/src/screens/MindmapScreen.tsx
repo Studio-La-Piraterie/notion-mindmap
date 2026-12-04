@@ -18,7 +18,7 @@ import {
   type ResizeParams,
   SelectionMode,
 } from '@xyflow/react';
-import type { AppError, MindmapNode, MindmapSummary, NodePosition, PageHit, Result } from '@shared/types';
+import type { AppError, MindmapNode, MindmapSummary, NodePosition, PageHit, PresenceState, Result } from '@shared/types';
 import type { EdgeStylePatch, EdgeStyleSet, NodeStyle } from '@shared/styles';
 import { panelUrl } from '@shared/notion-ids';
 import { mergeEdges, mergeNodes, toFlow, type MindFlowEdge, type MindFlowNode } from '../canvas/flow';
@@ -29,6 +29,7 @@ import { useMindmapSync, type SyncState } from '../canvas/useMindmapSync';
 import { PeekPanel } from '../canvas/PeekPanel';
 import { ShortcutPicker } from '../canvas/ShortcutPicker';
 import { PropsPanel, type PropsPanelActions } from '../canvas/PropsPanel';
+import { plainId, PresenceBar, PresenceContext, viewersByNode } from '../canvas/Presence';
 import { nodeValue, renamePropValues, schemaAfter, setSchema, type PropAction } from '../canvas/card';
 import { EMPTY_SCHEMA, type MindmapSchema, type PropValue } from '@shared/props';
 import {
@@ -521,9 +522,20 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
   /** Panneau Propriétés ouvert (pour le nœud Page sélectionné seul). */
   const [propsOpen, setPropsOpen] = useState(false);
   const propsNode = single && single.data.node.kind === 'page' && !isTemp(single.id) ? single.data.node : null;
+  // Menu déroulant : il se referme quand la sélection change.
+  const propsNodeId = propsNode?.id ?? null;
+  useEffect(() => setPropsOpen(false), [propsNodeId]);
+  // Échap ferme d'abord le menu (avant React Flow, qui désélectionnerait le nœud) ; dans un champ, il annule la saisie.
   useEffect(() => {
-    if (!propsNode) setPropsOpen(false);
-  }, [propsNode]);
+    if (!propsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || (e.target as HTMLElement | null)?.closest('input, textarea, select')) return;
+      e.stopPropagation();
+      setPropsOpen(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [propsOpen]);
 
   const propsActions: PropsPanelActions = {
     setValues(values) {
@@ -559,6 +571,26 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     close: () => setPropsOpen(false),
   };
 
+  // --- Qui est connecté ---------------------------------------------------------------------
+
+  const [presence, setPresence] = useState<PresenceState | null>(null);
+  useEffect(() => {
+    setPresence(null);
+    return window.api.onPresence((s) => plainId(s.dataSourceId) === plainId(dsId) && setPresence(s));
+  }, [dsId]);
+  const presenceNodeId = single && !isTemp(single.id) ? single.id : null;
+  useEffect(() => window.api.setPresence({ dataSourceId: dsId, nodeId: presenceNodeId }), [dsId, presenceNodeId]);
+  useEffect(() => () => window.api.setPresence(null), [dsId]);
+  const viewers = useMemo(() => viewersByNode(presence?.status === 'ok' ? presence.people : []), [presence]);
+  const nodeByPlain = useMemo(() => new Map((data?.nodes ?? []).map((n) => [plainId(n.id), n])), [data]);
+  const locate = (plain: string) => {
+    const n = nodeByPlain.get(plain);
+    const internal = n && flow.getInternalNode(n.id);
+    if (!internal) return;
+    const { x, y } = internal.internals.positionAbsolute;
+    void flow.setCenter(x + (internal.measured.width ?? 0) / 2, y + (internal.measured.height ?? 0) / 2, { zoom: flow.getZoom(), duration: 400 });
+  };
+
   // Images des fiches lues en arrière-plan : relecture (rapide) pour les afficher.
   useEffect(() => window.api.onImagesUpdated((id) => id === dsId && void refresh({ silent: true })), [dsId, refresh]);
 
@@ -579,7 +611,8 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     rename: () => single && startRename(single.id),
     remove: deleteSelected,
     properties: propsNode ? () => setPropsOpen((o) => !o) : undefined,
-    propertiesOpen: propsOpen,
+    propertiesOpen: propsOpen && !!propsNode,
+    propertiesPanel: propsNode && <PropsPanel node={propsNode} schema={data?.schema ?? EMPTY_SCHEMA} actions={propsActions} />,
   };
 
   const styleEdgeList = (pairs: { source: string; target: string }[], patch: EdgeStylePatch) => {
@@ -629,7 +662,6 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"], .props-panel')) return;
-      if (e.key === 'Escape' && propsOpen) return setPropsOpen(false);
       if (e.key === 'Escape' && peek && !editingId) return closePeek();
       if (e.key === 'Escape' && !editingId && !editingEdgeId && hasSelection) {
         // Échap : tout désélectionner.
@@ -729,6 +761,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
             {graph.unplaced} sans position
           </span>
         )}
+        <PresenceBar state={presence} nodeName={(plain) => nodeByPlain.get(plain)?.name ?? null} onLocate={locate} />
         <SyncBadge sync={sync} />
         <button onClick={() => void refresh({ full: true })} disabled={sync.status === 'syncing' || sync.status === 'saving'} title="Relire depuis Notion">
           ↻
@@ -762,6 +795,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         >
           {nodes ? (
             <NodeEditorContext.Provider value={editor}>
+              <PresenceContext.Provider value={viewers}>
               <EdgeEditorContext.Provider value={edgeEditor}>
                 <ReactFlow<MindFlowNode, MindFlowEdge>
                   nodes={nodes}
@@ -792,7 +826,6 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
                   <Controls showInteractive={false} />
                   <MiniMap pannable zoomable />
                   {!moving && !editingId && selected.length > 0 && <NodeStyleToolbar nodes={selected} actions={nodeActions} />}
-                  {!moving && !editingId && propsOpen && propsNode && <PropsPanel node={propsNode} schema={data?.schema ?? EMPTY_SCHEMA} actions={propsActions} />}
                   {!moving && !editingEdgeId && selected.length === 0 && selectedEdges.length > 0 && (
                     <EdgeStyleToolbar edges={selectedEdges} actions={edgeActions} />
                   )}
@@ -826,6 +859,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
                   </Panel>
                 </ReactFlow>
               </EdgeEditorContext.Provider>
+              </PresenceContext.Provider>
             </NodeEditorContext.Provider>
           ) : (
             <p className="muted empty">Chargement de la mindmap…</p>

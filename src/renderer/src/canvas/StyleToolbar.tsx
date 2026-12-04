@@ -108,9 +108,11 @@ export type NodeToolbarActions = {
   open(): void;
   rename(): void;
   remove(): void;
-  /** Ouvre / ferme le panneau Propriétés (nœud Page seul). */
+  /** Ouvre / ferme le menu Propriétés (nœud Page seul). */
   properties?: () => void;
   propertiesOpen?: boolean;
+  /** Contenu du menu Propriétés, affiché sous son bouton quand il est ouvert. */
+  propertiesPanel?: ReactNode;
 };
 
 export function NodeStyleToolbar({ nodes, actions }: { nodes: MindFlowNode[]; actions: NodeToolbarActions }) {
@@ -135,6 +137,22 @@ export function NodeStyleToolbar({ nodes, actions }: { nodes: MindFlowNode[]; ac
     actions.style(patch);
     setMenu(null);
   };
+  // Un seul menu ouvert : Propriétés se ferme quand on en ouvre un autre, et au clic hors de la barre.
+  const propsOpen = !!actions.propertiesOpen;
+  const closeProps = useRef(actions.properties);
+  closeProps.current = actions.properties;
+  useEffect(() => {
+    if (menu && propsOpen) closeProps.current?.();
+  }, [menu]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!propsOpen) return;
+    setMenu(null);
+    const close = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) closeProps.current?.();
+    };
+    window.addEventListener('pointerdown', close, true);
+    return () => window.removeEventListener('pointerdown', close, true);
+  }, [propsOpen, ref, setMenu]);
 
   return (
     <NodeToolbar nodeId={ids} isVisible position={Position.Top} offset={14}>
@@ -208,11 +226,14 @@ export function NodeStyleToolbar({ nodes, actions }: { nodes: MindFlowNode[]; ac
           </ToolButton>
         )}
         {actions.properties && (
-          <ToolButton title="Propriétés (P)" active={actions.propertiesOpen} onClick={actions.properties}>
-            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
-              <path d="M3 5h3M3 10h3M3 15h3M9 5h8M9 10h8M9 15h5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
-          </ToolButton>
+          <div className="tb-group">
+            <ToolButton title="Propriétés (P)" active={propsOpen} onClick={actions.properties}>
+              <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
+                <path d="M3 5h3M3 10h3M3 15h3M9 5h8M9 10h8M9 15h5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              </svg>
+            </ToolButton>
+            {propsOpen && actions.propertiesPanel}
+          </div>
         )}
         <ToolButton title="Supprimer (Suppr)" onClick={actions.remove}>
           <TrashIcon />

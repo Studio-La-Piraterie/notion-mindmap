@@ -242,8 +242,9 @@ label.check input { margin-top: 3px; }
 button.chip-x { border: none; background: transparent; padding: 0 0 0 2px; font-size: 13px; line-height: 1; color: #6b6a66; }
 button.chip-x:hover { color: #000; }
 
-/* Panneau Propriétés (sous le nœud sélectionné) */
+/* Menu Propriétés (déroulant sous son bouton, dans la barre du nœud) */
 .props-panel {
+  position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 10; text-align: left;
   width: 340px; max-height: calc(100vh - 190px); overflow-y: auto; padding: 6px 8px 8px;
   background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
   font-size: 13px; color: var(--text); cursor: default;
@@ -292,3 +293,20 @@ button.pp-add:hover { background: #f1f1ef; color: var(--text); }
 .pp-types { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-top: 6px; }
 .pp-types button { display: flex; align-items: center; gap: 6px; border: none; background: transparent; text-align: left; padding: 5px 6px; border-radius: 4px; }
 .pp-types button:hover:not(:disabled) { background: #f1f1ef; }
+
+/* Qui est connecté */
+.presence-bar { display: flex; align-items: center; }
+button.presence-avatar {
+  width: 28px; height: 28px; min-width: 0; padding: 0; margin-left: -6px; border: 2px solid var(--panel); border-radius: 50%;
+  color: #fff; font-size: 11px; font-weight: 600; line-height: 1; display: flex; align-items: center; justify-content: center;
+}
+button.presence-avatar:first-child { margin-left: 0; }
+button.presence-avatar:hover { transform: translateY(-1px); }
+.presence-off { font-size: 13px; cursor: default; }
+.mind-node.viewed { outline: 2px solid var(--viewer); outline-offset: 3px; }
+.viewer-tag {
+  position: absolute; left: -5px; bottom: calc(100% + 5px); z-index: 2; max-width: 200px; padding: 1px 6px; border-radius: 4px;
+  color: #fff; font-size: 11px; font-weight: 500; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+.me-avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.me-colors { display: flex; gap: 4px; margin-top: 8px; }
