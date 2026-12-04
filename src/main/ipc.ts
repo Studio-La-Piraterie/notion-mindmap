@@ -1,6 +1,6 @@
 // Canaux IPC entre l'interface et le processus principal. Tout renvoie un Result (jamais d'exception).
 import { ipcMain } from 'electron';
-import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodeKind, NodePosition, PageHit, PlaceHit, PlaceNode, PresenceState, Result, SaveSettingsInput, SettingsState } from '@shared/types';
+import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodeKind, NodePosition, PageHit, PlaceHit, PlaceNode, PresenceState, Result, SaveSettingsInput, SettingsState, ValuesSaved } from '@shared/types';
 import { parsePageId } from '@shared/notion-ids';
 import { CHANNELS } from '@shared/channels';
 import { settings } from './settings';
@@ -276,12 +276,16 @@ function registerEditing() {
     if (JSON.stringify(clean).length > MAX_STYLES_JSON) return badInput('trop de styles de flèches sur ce nœud');
     return withToken((api) => api.patchEdgeStyles(dsId, canonicalId(id) ?? id, clean));
   });
-  ipcMain.handle(CHANNELS.setNodeValues, async (_e, dsId: unknown, id: unknown, values: unknown): Promise<Result<MindmapSchema>> => {
-    const v = values as Record<string, unknown> | null;
-    if (!isId(dsId) || !isId(id) || !v || typeof v !== 'object' || Array.isArray(v)) return badInput('valeurs invalides');
-    const keys = Object.keys(v);
-    if (!keys.length || keys.length > 50 || !keys.every(isPropName)) return badInput('valeurs invalides');
-    return rememberSchema(dsId, await withToken((api) => api.setNodeValues(dsId, id, v)));
+  ipcMain.handle(CHANNELS.setNodeValues, async (_e, dsId: unknown, id: unknown, values: unknown, base: unknown): Promise<Result<ValuesSaved>> => {
+    const isValues = (x: unknown): x is Record<string, unknown> => {
+      if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
+      const keys = Object.keys(x);
+      return keys.length > 0 && keys.length <= 50 && keys.every(isPropName);
+    };
+    if (!isId(dsId) || !isId(id) || !isValues(values) || (base !== undefined && base !== null && !isValues(base))) return badInput('valeurs invalides');
+    const r = await withToken((api) => api.setNodeValues(dsId, id, values, (base as Record<string, unknown> | null) ?? undefined));
+    if (r.ok) rememberSchema(dsId, { ok: true, data: r.data.schema });
+    return r;
   });
   ipcMain.handle(CHANNELS.addProperty, async (_e, dsId: unknown, name: unknown, type: unknown): Promise<Result<MindmapSchema>> => {
     if (!isId(dsId) || !isPropName(name) || !isPropType(type)) return badInput('propriété invalide');
@@ -312,9 +316,9 @@ function registerEditing() {
     return withToken(async (api) => scanNow(dsId, pageId, api.imageSource));
   });
   ipcMain.handle(CHANNELS.createNode, (_e, input: unknown) => createNode(input));
-  ipcMain.handle(CHANNELS.renameNode, async (_e, id: unknown, name: unknown): Promise<Result<void>> => {
-    if (!isId(id) || !isName(name)) return badInput('nom invalide');
-    return withToken((api) => api.renameNode(id, name.trim()));
+  ipcMain.handle(CHANNELS.renameNode, async (_e, id: unknown, name: unknown, base: unknown): Promise<Result<{ conflict: string | null }>> => {
+    if (!isId(id) || !isName(name) || (base !== undefined && base !== null && (typeof base !== 'string' || base.length > MAX_NAME))) return badInput('nom invalide');
+    return withToken((api) => api.renameNode(id, name.trim(), (base as string | null) ?? undefined));
   });
   ipcMain.handle(CHANNELS.moveNodes, async (_e, positions: unknown): Promise<Result<void>> => {
     const ok =

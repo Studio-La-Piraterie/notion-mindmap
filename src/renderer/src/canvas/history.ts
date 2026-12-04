@@ -8,7 +8,8 @@ import { moveNodes, removeNodes, renameNode } from './editing';
 import { setNodeValues, withNewOptions } from './card';
 
 export type Op =
-  | { t: 'rename'; id: string; name: string }
+  /** `base` : nom attendu dans Notion avant l'écriture (pour repérer une modification faite ailleurs entre-temps). */
+  | { t: 'rename'; id: string; name: string; base?: string }
   | { t: 'move'; positions: NodePosition[] }
   | { t: 'style'; patches: NodeStylePatch[] }
   | { t: 'links'; id: string; add: string[]; remove: string[] }
@@ -17,7 +18,7 @@ export type Op =
   | { t: 'trash'; ids: string[] }
   | { t: 'restore'; ids: string[] }
   /** Valeurs de la fiche (Description, Tags, propriétés de l'app), par nom de propriété. */
-  | { t: 'values'; id: string; values: Record<string, PropValue> };
+  | { t: 'values'; id: string; values: Record<string, PropValue>; base?: Record<string, PropValue> };
 
 /** Une action de l'utilisateur, dans les deux sens. */
 export type Step = { undo: Op[]; redo: Op[] };
@@ -196,6 +197,30 @@ export class History {
     if (!s) return null;
     this.past.push(s);
     return s.redo;
+  }
+  /**
+   * Notre écriture a remplacé une version faite ailleurs entre-temps : annuler l'étape la plus récente qui a écrit
+   * ce nom / ces valeurs remettra cette version-là (et non celle d'avant notre modification). False si aucune étape.
+   */
+  theirsOnUndo(id: string, theirs: { name: string } | { values: Record<string, PropValue> }): boolean {
+    const touches = (o: Op) =>
+      'name' in theirs ? o.t === 'rename' && o.id === id : o.t === 'values' && o.id === id && Object.keys(theirs.values).some((k) => k in o.values);
+    for (let i = this.past.length - 1; i >= 0; i--) {
+      const s = this.past[i];
+      if (!s.redo.some(touches)) continue;
+      const undo = s.undo.map((o): Op => {
+        if (!touches(o)) return o;
+        if (o.t === 'rename' && 'name' in theirs) return { ...o, name: theirs.name };
+        if (o.t === 'values' && 'values' in theirs) {
+          const keep = Object.fromEntries(Object.entries(theirs.values).filter(([k]) => k in o.values));
+          return { ...o, values: { ...o.values, ...keep } };
+        }
+        return o;
+      });
+      this.past[i] = { ...s, undo };
+      return true;
+    }
+    return false;
   }
   get canUndo() {
     return this.past.length > 0;

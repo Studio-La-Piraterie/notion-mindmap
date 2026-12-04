@@ -51,6 +51,9 @@ button.tab.active { color: var(--text); background: #efeeeb; }
 .ok { color: var(--ok); font-weight: 500; }
 .alert { padding: 10px 12px; border-radius: 6px; }
 .alert.error { background: #fdebec; color: #9f2f2d; }
+.alert.warn { display: flex; align-items: flex-start; gap: 10px; background: #fbf3db; color: #6f4e09; }
+.alert.warn span { flex: 1; }
+button.alert-close { border: none; background: transparent; padding: 0 2px; font-size: 16px; line-height: 1; color: inherit; }
 details summary { cursor: pointer; color: var(--muted); }
 details ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
 
@@ -324,7 +327,7 @@ button.presence-avatar:hover { transform: translateY(-1px); }
 .presence-off { font-size: 13px; cursor: default; }
 .mind-node.viewed { outline: 2px solid var(--viewer); outline-offset: 3px; }
 .viewer-tag {
-  position: absolute; left: -5px; bottom: calc(100% + 5px); z-index: 2; max-width: 200px; padding: 1px 6px; border-radius: 4px;
+  position: absolute; left: -5px; top: calc(100% + 5px); z-index: 2; max-width: 200px; padding: 1px 6px; border-radius: 4px;
   color: #fff; font-size: 11px; font-weight: 500; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
 }
 .me-avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }

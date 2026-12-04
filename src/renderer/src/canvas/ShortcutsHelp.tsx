@@ -1,5 +1,5 @@
 // Aide « Raccourcis » en bas du canva : le bouton reste à la même place, la fiche s'ouvre au-dessus.
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 
 const K = ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>;
 const plus = (...keys: string[]) => keys.map((k, i) => <Fragment key={k}>{i > 0 && '+'}<K>{k}</K></Fragment>);
@@ -51,11 +51,8 @@ const GROUPS: { title: string; items: Item[] }[] = [
   },
 ];
 
-const STORAGE_KEY = 'mindmap.shortcutsOpen';
-
 export function ShortcutsHelp() {
-  const [open, setOpen] = useState(() => localStorage.getItem(STORAGE_KEY) === '1');
-  useEffect(() => localStorage.setItem(STORAGE_KEY, open ? '1' : '0'), [open]);
+  const [open, setOpen] = useState(false);
   return (
     <div className="shortcuts">
       {open && (

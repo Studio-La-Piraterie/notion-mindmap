@@ -2,6 +2,7 @@
 // Fonctions pures, testées.
 import type { MindmapData, MindmapNode, NodeKind, NodePosition } from '@shared/types';
 import { patchEdgeStyle, type EdgeStylePatch, type EdgeStyles, type NodeStyle } from '@shared/styles';
+import type { PropValue } from '@shared/props';
 
 const TEMP_PREFIX = 'tmp-';
 let tempCounter = 0;
@@ -123,4 +124,24 @@ export function deleteConfirmText(nodes: MindmapNode[]): string | null {
   const others = nodes.length - pages.length;
   const more = others ? ` (et ${others} autre${others > 1 ? 's' : ''} élément${others > 1 ? 's' : ''})` : '';
   return `Mettre ${what}${more} à la corbeille Notion ?\n\nCtrl+Z annule ; sinon récupérable depuis la corbeille de Notion (avec ses flèches).`;
+}
+
+/** Valeur lisible dans un message (texte raccourci). */
+export function shortValue(v: PropValue): string {
+  if (v === null || v === '' || (Array.isArray(v) && !v.length)) return 'vide';
+  if (typeof v === 'boolean') return v ? 'cochée' : 'décochée';
+  const s = Array.isArray(v) ? v.join(', ') : String(v);
+  return `« ${s.length > 60 ? s.slice(0, 59) + '…' : s} »`;
+}
+
+/**
+ * Message quand notre écriture a remplacé une version faite ailleurs entre-temps. `who` : personnes qui avaient
+ * ce nœud sélectionné (qui est connecté), si on les connaît.
+ */
+export function conflictMessage(nodeName: string, fields: { name: string; theirs: PropValue }[], who: string[]): string {
+  const by = who.length ? `par ${who.join(', ')}` : 'par quelqu’un d’autre';
+  const what = fields.map((f) => `« ${f.name} »`).join(', ');
+  const plural = fields.length > 1;
+  const theirs = fields.map((f) => (plural ? `${f.name} : ${shortValue(f.theirs)}` : shortValue(f.theirs))).join(' ; ');
+  return `${what} de « ${nodeName || 'Sans titre'} » ${plural ? 'avaient été modifiées' : 'avait été modifié(e)'} ${by} en même temps (sa version : ${theirs}). Ta version l’a remplacée ; Ctrl+Z remet la sienne.`;
 }

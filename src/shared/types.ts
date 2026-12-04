@@ -36,6 +36,10 @@ export type SettingsState = {
 
 export type Me = { name: string; color: ColorName };
 
+/** Valeur qu'on vient de remplacer alors que quelqu'un d'autre l'avait changée entre-temps. */
+export type ValueConflict = { name: string; theirs: PropValue };
+export type ValuesSaved = { schema: MindmapSchema; conflicts: ValueConflict[] };
+
 /** Quelqu'un d'autre qui a la mindmap ouverte. */
 export type PresencePerson = { session: string; name: string; color: ColorName; /** Nœud sélectionné (id sans tirets). */ nodeId: string | null };
 
@@ -188,7 +192,8 @@ export interface MindmapApi {
 
   // Édition : chaque appel écrit dans Notion.
   createNode(input: NewNodeInput): Promise<Result<MindmapNode>>;
-  renameNode(pageId: string, name: string): Promise<Result<void>>;
+  /** `base` : nom affiché quand l'utilisateur a commencé ; renvoie le nom remplacé s'il avait changé ailleurs entre-temps. */
+  renameNode(pageId: string, name: string, base?: string): Promise<Result<{ conflict: string | null }>>;
   moveNodes(positions: NodePosition[]): Promise<Result<void>>;
   /** Ajoute / retire des flèches sortantes ; les liens sont relus dans Notion juste avant (pas d'écrasement). */
   updateLinks(pageId: string, add: string[], remove: string[]): Promise<Result<void>>;
@@ -201,7 +206,11 @@ export interface MindmapApi {
   /** Change le style de certaines flèches sortantes d'un nœud (relu dans Notion juste avant). */
   patchEdgeStyles(dataSourceId: string, pageId: string, set: EdgeStyleSet): Promise<Result<void>>;
   /** Description, Tags ou propriétés de l'app d'un nœud (par nom ; les options inconnues sont ajoutées). */
-  setNodeValues(dataSourceId: string, pageId: string, values: Record<string, PropValue>): Promise<Result<MindmapSchema>>;
+  /**
+   * `base` : valeurs affichées quand l'utilisateur a commencé. Notion est relu juste avant d'écrire : les Tags sont
+   * fusionnés, et les valeurs changées ailleurs entre-temps sont remplacées mais signalées (conflicts).
+   */
+  setNodeValues(dataSourceId: string, pageId: string, values: Record<string, PropValue>, base?: Record<string, PropValue>): Promise<Result<ValuesSaved>>;
   /** Propriétés de l'app : ajouter, renommer / masquer, supprimer. Renvoient le schéma à jour. */
   addProperty(dataSourceId: string, name: string, type: PropType): Promise<Result<MindmapSchema>>;
   updateProperty(dataSourceId: string, name: string, change: { rename?: string; hidden?: boolean }): Promise<Result<MindmapSchema>>;

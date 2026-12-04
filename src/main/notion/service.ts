@@ -9,7 +9,7 @@ import {
   type DataSourceObjectResponse,
   type PageObjectResponse,
 } from '@notionhq/client';
-import type { MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodePosition, PageHit, PageRef, PlaceHit, PlaceNode } from '@shared/types';
+import type { MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodePosition, PageHit, PageRef, PlaceHit, PlaceNode, ValueConflict, ValuesSaved } from '@shared/types';
 import { pageAppUrl, parsePageId } from '@shared/notion-ids';
 import { rateLimitedFetch } from './rate-limit';
 import { isMindmapSchema, type SchemaProperty } from './schema';
@@ -38,7 +38,8 @@ import { existsSync } from 'node:fs';
 import type { ImageSource } from '../images';
 import { toAppError } from './errors';
 import { isPresenceSchema, PRESENCE_DB_TITLE, PRESENCE_DESCRIPTION, PRESENCE_ICON, presenceFilter, presenceProperties, presenceRow, type PresenceBeat } from './presence';
-import { addOptionsUpdate, newPropConfig, readSchema, SYSTEM_PROPS, valuePayload, type RawProp } from './props-schema';
+import { addOptionsUpdate, newPropConfig, readSchema, readValue, SYSTEM_PROPS, valuePayload, type RawProp } from './props-schema';
+import { resolveWrite } from './concurrent';
 
 /**
  * Essai du mode hors ligne (développement) : avec MINDMAP_OFFLINE_FLAG=<fichier>, Notion est « injoignable »
@@ -416,8 +417,21 @@ export class NotionService {
     return pageToNode(page as unknown as RawPage).node;
   }
 
-  async renameNode(pageId: string, name: string): Promise<void> {
+  /**
+   * Renomme ; avec `base` (le nom affiché quand l'utilisateur a commencé), relit d'abord le nom dans Notion et renvoie
+   * celui qu'il remplace s'il avait été changé ailleurs entre-temps (null sinon).
+   */
+  async renameNode(pageId: string, name: string, base?: string): Promise<{ conflict: string | null }> {
+    let conflict: string | null = null;
+    if (base !== undefined) {
+      const props = await this.pageProperties(pageId);
+      const title = Object.values(props).find((p) => (p as { type?: string }).type === 'title') as { title?: { plain_text: string }[] } | undefined;
+      const current = (title?.title ?? []).map((t) => t.plain_text).join('');
+      const r = resolveWrite('title', current, base, name);
+      if (typeof r.theirs === 'string') conflict = r.theirs;
+    }
     await this.client.pages.update({ page_id: pageId, properties: titleProps(name) as never });
+    return { conflict };
   }
 
   /** Une requête par nœud (l'API ne regroupe pas) ; le limiteur de débit les espace. */
@@ -536,12 +550,15 @@ export class NotionService {
    * Écrit Description, Tags ou des propriétés de l'app d'un nœud. Les options inconnues (sélection, statut, tags)
    * sont d'abord ajoutées au schéma avec une couleur choisie (un Statut refuse une option inconnue).
    */
-  async setNodeValues(dataSourceId: string, pageId: string, values: Record<string, unknown>): Promise<MindmapSchema> {
+  async setNodeValues(dataSourceId: string, pageId: string, values: Record<string, unknown>, base?: Record<string, unknown>): Promise<ValuesSaved> {
     await this.styleSchema(dataSourceId); // Description et Tags existent
+    // Valeurs actuelles dans Notion (relues juste avant d'écrire) : modifications faites ailleurs entre-temps.
+    const now = base ? await this.pageProperties(pageId) : null;
     for (let attempt = 0; ; attempt++) {
       const properties = await this.properties(dataSourceId, attempt > 0);
       const payload: Record<string, unknown> = {};
       const options: Record<string, unknown> = {};
+      const conflicts: ValueConflict[] = [];
       let problem: string | null = null;
       for (const [name, raw] of Object.entries(values)) {
         const p = properties[name];
@@ -550,11 +567,21 @@ export class NotionService {
           problem = `La propriété « ${name} » n’existe plus dans la base (supprimée ou renommée dans Notion ?).`;
           break;
         }
-        const v = cleanPropValue(type, raw);
+        let v = cleanPropValue(type, raw);
         if (v === undefined) throw new Error(`Valeur invalide pour « ${name} ».`);
+        if (now && base && name in base) {
+          const r = resolveWrite(type, readValue(now[name] as never), cleanPropValue(type, base[name]) ?? null, v);
+          v = r.value;
+          if (r.theirs !== undefined) conflicts.push({ name, theirs: r.theirs });
+        }
         if (type === 'select' || type === 'multi_select' || type === 'status') {
           const known = ((p as Record<string, { options?: { name: string }[] }>)[p.type]?.options ?? []);
           const missing = missingOptions({ options: known.map((o) => ({ name: o.name, color: 'default' })) }, v);
+          // Option ajoutée par quelqu'un d'autre (gardée par la fusion) mais pas encore dans le schéma en mémoire.
+          if (missing.length && attempt === 0 && missing.some((m) => !(Array.isArray(raw) ? raw : [raw]).includes(m))) {
+            problem = 'schéma périmé';
+            break;
+          }
           if (missing.length) options[name] = addOptionsUpdate(p, missing, (i) => OPTION_COLORS[(known.length + i) % OPTION_COLORS.length]);
         }
         payload[name] = valuePayload(type, v);
@@ -570,8 +597,15 @@ export class NotionService {
         if (APIResponseError.isAPIResponseError(e) && e.code === APIErrorCode.ValidationError) this.propsCache.delete(dataSourceId);
         throw e;
       }
-      return schema;
+      return { schema, conflicts };
     }
+  }
+
+  /** Propriétés d'une page, relues dans Notion. */
+  private async pageProperties(pageId: string): Promise<Record<string, unknown>> {
+    const page = await this.client.pages.retrieve({ page_id: pageId });
+    if (!isFullPage(page)) throw new Error('Réponse partielle pour la page ' + pageId);
+    return page.properties as Record<string, unknown>;
   }
 
   /** Schéma actuel (options de Tags, propriétés de l'app). */

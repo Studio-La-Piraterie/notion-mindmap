@@ -5,7 +5,10 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-- Aide **Raccourcis** plus lisible : rangée par thème (Créer, Modifier, Sélectionner, Naviguer), touches à gauche, action à droite ; le bouton pour la fermer est au même endroit que pour l'ouvrir, et elle reste ouverte ou fermée d'une fois sur l'autre.
+- **Modifications en même temps** : juste avant d'écrire, l'app relit le nœud dans Notion.
+  - Tags (et multi-sélections) : seuls tes ajouts et retraits sont appliqués, ceux des autres sont gardés.
+  - Nom, description, texte, nombre, date, sélection… : si quelqu'un l'avait changé entre-temps, ta version est enregistrée et un message jaune prévient (avec sa version, et son nom s'il avait ce nœud sélectionné) ; **Ctrl+Z** remet sa version.
+- Aide **Raccourcis** plus lisible : rangée par thème (Créer, Modifier, Sélectionner, Naviguer), touches à gauche, action à droite ; le bouton pour la fermer est au même endroit que pour l'ouvrir.
 
 ## À venir
 
@@ -23,7 +26,7 @@ Les apps installées se mettent à jour toutes seules à partir de la 0.7.0.
 
 ### 0.12.0 — 4 décembre 2026 — Qui est connecté
 - Pastilles des personnes qui ont la même mindmap ouverte, en haut à droite du canva (initiales, à leur couleur). Survol : nom et nœud sélectionné ; clic : la vue va sur ce nœud.
-- Le nœud sélectionné par quelqu'un d'autre est entouré à sa couleur, avec son nom au-dessus.
+- Le nœud sélectionné par quelqu'un d'autre est entouré à sa couleur, avec son nom.
 - Réglages → **Toi** : ton nom et ta couleur (par défaut : le nom du compte Windows et une couleur au hasard).
 - Mis à jour toutes les 15 à 30 s via une base Notion « Mindmap · Qui est connecté » que l'app crée dans la page racine (ne pas la modifier).
 - Le menu **Propriétés** s'ouvre maintenant sous son bouton, comme un menu déroulant ; il se ferme au clic ailleurs ou avec Échap.
