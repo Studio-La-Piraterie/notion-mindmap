@@ -5,14 +5,7 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-**Finitions** (prochaine version) — fait jusqu'ici :
-- La question « Mettre … à la corbeille Notion ? » ne s'affiche plus que pour les nœuds Page : post-its, textes et raccourcis se suppriment directement (Ctrl+Z pour annuler).
-- Page introuvable ou pas partagée avec la connexion : le message explique comment la partager (••• → Connexions).
-- **Hors ligne** : les modifications attendent le retour du réseau (ou de Notion) et partent toutes seules ; badge « Hors ligne · N modifications en attente ».
-- Fermer l'app avec des modifications pas encore écrites demande « Attendre » ou « Quitter quand même ».
-- Raccourcis : **Ctrl+A** tout sélectionner, **Échap** tout désélectionner.
-- Messages d'erreur plus clairs : page mise à la corbeille par quelqu'un d'autre, conflit avec une autre modification (réessayée toute seule), erreur interne ou réponse inattendue de Notion.
-- Correctif : après F2, le nom tapé tout de suite va bien dans le champ, même si la fenêtre vient de revenir au premier plan.
+Rien pour l'instant.
 
 ## À venir
 
@@ -27,6 +20,15 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 ## Versions publiées
 
 Les apps installées se mettent à jour toutes seules à partir de la 0.7.0.
+
+### 0.11.0 — 4 décembre 2026 — Finitions
+- La question « Mettre … à la corbeille Notion ? » ne s'affiche plus que pour les nœuds Page : post-its, textes et raccourcis se suppriment directement (Ctrl+Z pour annuler).
+- Page introuvable ou pas partagée avec la connexion : le message explique comment la partager (••• → Connexions).
+- **Hors ligne** : les modifications attendent le retour du réseau (ou de Notion) et partent toutes seules ; badge « Hors ligne · N modifications en attente ».
+- Fermer l'app avec des modifications pas encore écrites demande « Attendre » ou « Quitter quand même ».
+- Raccourcis : **Ctrl+A** tout sélectionner, **Échap** tout désélectionner.
+- Messages d'erreur plus clairs : page mise à la corbeille par quelqu'un d'autre, conflit avec une autre modification (réessayée toute seule), erreur interne ou réponse inattendue de Notion.
+- Correctif : après F2, le nom tapé tout de suite va bien dans le champ, même si la fenêtre vient de revenir au premier plan.
 
 ### 0.10.0 — 3 décembre 2026 — Fiches de nœuds et propriétés
 - Les nœuds « page » (formes Arrondi et Rectangle) s'affichent comme une **carte de galerie Notion** : première image de la page (couverture, sinon première image du contenu), icône et titre, **Description**, pastilles des **Tags** et des sélections / statuts, puis les autres valeurs. Ce qui est vide ne prend pas de place ; un nœud sans rien de rempli reste comme avant.
