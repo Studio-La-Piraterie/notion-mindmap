@@ -5,13 +5,7 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-Prêt, pas encore publié :
-- **Cadres** (comme dans Miro) : bouton **+ Cadre** ou touche **F**. Avec des nœuds sélectionnés, le cadre les entoure ; sinon il est posé sous la souris.
-  - Un titre (double-clic pour le changer) et une couleur ; taille réglable aux coins.
-  - **Glisser le titre** déplace le cadre et tout ce qu'il contient (les nœuds dont le centre est dans le cadre, et les cadres posés dedans). Ctrl+Z annule.
-  - L'intérieur reste le fond du canva : double-clic pour y créer un nœud, glisser pour sélectionner. Une sélection par zone ne prend un cadre que s'il y est entièrement.
-  - Supprimer un cadre ne supprime pas ce qu'il contient.
-- **Supprimer une mindmap** depuis « Mes mindmaps » (bouton **Supprimer**, après confirmation) : elle part à la corbeille Notion avec ses nœuds, récupérable depuis la corbeille. Si la mindmap avait été ajoutée dans une page qui contient autre chose, seuls le lien « Ouvrir dans Mindmap » et la base « Nœuds » sont retirés : la page est gardée.
+Rien pour l'instant.
 
 ## À venir
 
@@ -26,6 +20,14 @@ Prêt, pas encore publié :
 ## Versions publiées
 
 Les apps installées se mettent à jour toutes seules à partir de la 0.7.0.
+
+### 0.14.0 — 5 décembre 2026 — Cadres
+- **Cadres** (comme dans Miro) : bouton **+ Cadre** ou touche **F**. Avec des nœuds sélectionnés, le cadre les entoure ; sinon il est posé sous la souris.
+  - Un titre (double-clic pour le changer) et une couleur ; taille réglable aux coins.
+  - **Glisser le titre** déplace le cadre et tout ce qu'il contient (les nœuds dont le centre est dans le cadre, et les cadres posés dedans). Ctrl+Z annule.
+  - L'intérieur reste le fond du canva : double-clic pour y créer un nœud, glisser pour sélectionner. Une sélection par zone ne prend un cadre que s'il y est entièrement.
+  - Supprimer un cadre ne supprime pas ce qu'il contient.
+- **Supprimer une mindmap** depuis « Mes mindmaps » (bouton **Supprimer**, après confirmation) : elle part à la corbeille Notion avec ses nœuds, récupérable depuis la corbeille. Si la mindmap avait été ajoutée dans une page qui contient autre chose, seuls le lien « Ouvrir dans Mindmap » et la base « Nœuds » sont retirés : la page est gardée.
 
 ### 0.13.0 — 4 décembre 2026 — Modifications en même temps
 - **Modifications en même temps** : juste avant d'écrire, l'app relit le nœud dans Notion.
