@@ -9,7 +9,7 @@ import {
   type DataSourceObjectResponse,
   type PageObjectResponse,
 } from '@notionhq/client';
-import type { MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodePosition, PageHit, PageRef, PlaceHit, PlaceNode, ValueConflict, ValuesSaved } from '@shared/types';
+import type { MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodeCopy, NodePosition, PageHit, PageRef, PlaceHit, PlaceNode, ValueConflict, ValuesSaved } from '@shared/types';
 import { pageAppUrl, parsePageId } from '@shared/notion-ids';
 import { rateLimitedFetch } from './rate-limit';
 import { isMindmapSchema, type SchemaProperty } from './schema';
@@ -24,6 +24,7 @@ import {
   cleanPropValue,
   DESCRIPTION,
   isAppProp,
+  isEmptyValue,
   isHiddenProp,
   missingOptions,
   NOTION_TYPES,
@@ -33,6 +34,7 @@ import {
   TAGS,
   type MindmapSchema,
   type PropType,
+  type PropValue,
 } from '@shared/props';
 import { existsSync } from 'node:fs';
 import type { ImageSource } from '../images';
@@ -443,6 +445,79 @@ export class NotionService {
     if (!isFullPage(page)) throw new Error('Réponse partielle à la création du nœud');
     if (input.parent) await this.updateLinks(input.parent.id, [page.id], []);
     return pageToNode(page as unknown as RawPage).node;
+  }
+
+  /**
+   * Copies de nœuds (copier-coller, dupliquer) : une page par nœud avec nom, type, position, style et valeurs, puis
+   * une requête par nœud qui a des flèches vers d'autres nœuds du lot. En cas d'échec, les pages déjà créées partent
+   * à la corbeille (rien de cassé ne reste).
+   */
+  async copyNodes(dataSourceId: string, items: NodeCopy[]): Promise<{ nodes: MindmapNode[]; schema: MindmapSchema }> {
+    const colors = await this.styleSchema(dataSourceId);
+    let properties = await this.properties(dataSourceId);
+    // Options inconnues de cette base (copie depuis une autre mindmap) : ajoutées d'abord, en une fois.
+    const missing = new Map<string, Set<string>>();
+    const clean = items.map((it) => {
+      const out: Record<string, { type: PropType; value: PropValue }> = {};
+      for (const [name, raw] of Object.entries(it.values)) {
+        const p = properties[name];
+        const type = NotionService.editableType(name, p);
+        const v = type ? cleanPropValue(type, raw) : undefined;
+        if (!type || v === undefined || isEmptyValue(v)) continue;
+        if (type === 'select' || type === 'multi_select' || type === 'status') {
+          const known = (p as Record<string, { options?: { name: string }[] }>)[p.type]?.options ?? [];
+          for (const m of missingOptions({ options: known.map((o) => ({ name: o.name, color: 'default' as const })) }, v)) {
+            if (!missing.has(name)) missing.set(name, new Set());
+            missing.get(name)!.add(m);
+          }
+        }
+        out[name] = { type, value: v };
+      }
+      return out;
+    });
+    let schema = readSchema(properties);
+    if (missing.size) {
+      const update: Record<string, unknown> = {};
+      for (const [name, set] of missing) {
+        const p = properties[name];
+        const n = ((p as Record<string, { options?: unknown[] }>)[p.type]?.options ?? []).length;
+        update[name] = addOptionsUpdate(p, [...set], (i) => OPTION_COLORS[(n + i) % OPTION_COLORS.length]);
+      }
+      schema = await this.updateSchema(dataSourceId, update);
+      properties = await this.properties(dataSourceId);
+    }
+    const created: { key: string; node: MindmapNode }[] = [];
+    try {
+      for (const [i, it] of items.entries()) {
+        const style: NodeStylePatch = { id: '' };
+        for (const k of ['color', 'shape', 'width', 'height', 'fontSize'] as const) if (it[k] !== null) Object.assign(style, { [k]: it[k] });
+        const values = Object.fromEntries(Object.entries(clean[i]).map(([name, { type, value }]) => [name, valuePayload(type, value)]));
+        const page = await this.client.pages.create({
+          parent: { type: 'data_source_id', data_source_id: dataSourceId },
+          properties: { ...newNodeProps(it.name, it.x, it.y, it.kind, it.target), ...nodeStyleProps(style, colors), ...values } as never,
+          ...(it.icon ? { icon: { type: 'emoji', emoji: it.icon as never } } : {}),
+        });
+        if (!isFullPage(page)) throw new Error('Réponse partielle à la création du nœud');
+        created.push({ key: it.key, node: pageToNode(page as unknown as RawPage).node });
+      }
+      const idOf = new Map(created.map((c) => [c.key, c.node.id]));
+      for (const [i, it] of items.entries()) {
+        const links = it.links.map((k) => idOf.get(k)).filter((id): id is string => !!id).slice(0, MAX_LINKS);
+        const styles = Object.fromEntries(Object.entries(it.edgeStyles).flatMap(([k, s]) => (idOf.get(k) ? [[idOf.get(k)!, s]] : [])));
+        if (!links.length) continue;
+        const node = created[i].node;
+        await this.client.pages.update({
+          page_id: node.id,
+          properties: { ...linksProps(links), ...(Object.keys(styles).length ? edgeStylesProps(styles) : {}) } as never,
+        });
+        node.links = links;
+        node.edgeStyles = styles;
+      }
+    } catch (e) {
+      for (const c of created) await this.client.pages.update({ page_id: c.node.id, in_trash: true }).catch(() => undefined);
+      throw e;
+    }
+    return { nodes: created.map((c) => c.node), schema };
   }
 
   /**

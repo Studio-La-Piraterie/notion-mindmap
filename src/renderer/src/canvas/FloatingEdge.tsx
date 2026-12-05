@@ -1,7 +1,9 @@
 // Arête « flottante » : une ligne entre les bords des deux nœuds, quelle que soit leur position relative,
-// avec son style (couleur, trait, pointes) et son texte.
+// avec son style (couleur, trait, pointes) et son texte. Courbée si elle recouvrirait la flèche retour
+// ou passerait sous un autre nœud (voir edgeRoute.ts).
 import { createContext, useContext, useEffect, useRef } from 'react';
-import { BaseEdge, EdgeLabelRenderer, getStraightPath, useInternalNode, type EdgeProps, type InternalNode } from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, useInternalNode, useNodes, type EdgeProps, type InternalNode } from '@xyflow/react';
+import { controlPoint, edgeBend, onCurve, type Rect } from './edgeRoute';
 import { edgeLook, MAX_LABEL } from '@shared/styles';
 import type { MindFlowEdge, MindFlowNode } from './flow';
 import { edgeStroke } from './flow';
@@ -33,15 +35,19 @@ function rayPolygon(c: Pt, d: Pt, pts: Pt[]): Pt | null {
   return best === null ? null : { x: c.x + d.x * best, y: c.y + d.y * best };
 }
 
-/** Point où la droite reliant les centres de `from` et `to` sort de la forme de `from`. */
-export function borderPoint(from: InternalNode<MindFlowNode>, to: InternalNode<MindFlowNode>): Pt {
+const center = (n: InternalNode<MindFlowNode>): Pt => ({
+  x: n.internals.positionAbsolute.x + (n.measured.width ?? 0) / 2,
+  y: n.internals.positionAbsolute.y + (n.measured.height ?? 0) / 2,
+});
+
+/** Point où la droite partant du centre de `from` vers le point `t` sort de la forme de `from`. */
+export function borderPoint(from: InternalNode<MindFlowNode>, t: Pt): Pt {
   const W = from.measured.width ?? 0;
   const H = from.measured.height ?? 0;
   const w = W / 2;
   const h = H / 2;
   const { x: fx, y: fy } = from.internals.positionAbsolute;
   const c = { x: fx + w, y: fy + h };
-  const t = { x: to.internals.positionAbsolute.x + (to.measured.width ?? 0) / 2, y: to.internals.positionAbsolute.y + (to.measured.height ?? 0) / 2 };
   const d = { x: t.x - c.x, y: t.y - c.y };
   if ((d.x === 0 && d.y === 0) || w === 0 || h === 0) return c;
   const node = from.internals.userNode.data.node;
@@ -61,14 +67,40 @@ export function borderPoint(from: InternalNode<MindFlowNode>, to: InternalNode<M
 
 const DASH = { solid: undefined, dashed: '8 6', dotted: '1 6' } as const;
 
-export function FloatingEdge({ id, source, target, markerEnd, markerStart, data, selected }: EdgeProps<MindFlowEdge>) {
-  const editor = useContext(EdgeEditorContext);
+/**
+ * Tracé d'une flèche : extrémités sur les bords des nœuds, point de contrôle de la courbe (au milieu des extrémités
+ * si elle est droite) et milieu de la courbe (texte, barre de style). Null tant que les nœuds ne sont pas mesurés.
+ */
+export function useEdgeGeometry(source: string, target: string, pair: boolean) {
   const s = useInternalNode<MindFlowNode>(source);
   const t = useInternalNode<MindFlowNode>(target);
+  const nodes = useNodes<MindFlowNode>();
   if (!s || !t) return null;
-  const a = borderPoint(s, t);
-  const b = borderPoint(t, s);
-  const [path, labelX, labelY] = getStraightPath({ sourceX: a.x, sourceY: a.y, targetX: b.x, targetY: b.y });
+  const p = center(s);
+  const q = center(t);
+  // Autres nœuds à contourner (les cadres sont un fond : on passe dessus).
+  const obstacles: Rect[] = [];
+  for (const n of nodes) {
+    if (n.id === source || n.id === target || n.type === 'frame' || !n.measured?.width || !n.measured.height) continue;
+    obstacles.push({ x: n.position.x, y: n.position.y, width: n.measured.width, height: n.measured.height });
+  }
+  const bend = edgeBend(p, q, obstacles, pair);
+  const ctrl = controlPoint(p, q, bend);
+  // Sortie des nœuds dans la direction que prend la courbe un peu après le bord.
+  const a = borderPoint(s, bend ? onCurve(p, ctrl, q, 0.3) : q);
+  const b = borderPoint(t, bend ? onCurve(p, ctrl, q, 0.7) : p);
+  // La courbe va d'un bord à l'autre : son contrôle est recalculé pour garder la même courbure.
+  const c = bend ? controlPoint(a, b, bend) : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  return { a, b, c, mid: onCurve(a, c, b, 0.5), bend };
+}
+
+export function FloatingEdge({ id, source, target, markerEnd, markerStart, data, selected }: EdgeProps<MindFlowEdge>) {
+  const editor = useContext(EdgeEditorContext);
+  const g = useEdgeGeometry(source, target, !!data?.pair);
+  if (!g) return null;
+  const { a, b, c } = g;
+  const path = g.bend ? `M ${a.x},${a.y} Q ${c.x},${c.y} ${b.x},${b.y}` : `M ${a.x},${a.y} L ${b.x},${b.y}`;
+  const [labelX, labelY] = [g.mid.x, g.mid.y];
   const look = edgeLook(data?.style);
   const stroke = edgeStroke(data?.style);
   const style = { stroke, strokeDasharray: DASH[look.line], strokeLinecap: look.line === 'dotted' ? ('round' as const) : undefined, strokeWidth: look.line === 'dotted' ? 2.5 : undefined };

@@ -1,6 +1,6 @@
 // Canaux IPC entre l'interface et le processus principal. Tout renvoie un Result (jamais d'exception).
-import { ipcMain } from 'electron';
-import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodeKind, NodePosition, PageHit, PlaceHit, PlaceNode, PresenceState, Result, SaveSettingsInput, SettingsState, ValuesSaved } from '@shared/types';
+import { clipboard, ipcMain } from 'electron';
+import type { Cached, MindmapData, MindmapNode, MindmapSummary, NodeCopy, NodeKind, NodePosition, PageHit, PlaceHit, PlaceNode, PresenceState, Result, SaveSettingsInput, SettingsState, ValuesSaved } from '@shared/types';
 import { parsePageId } from '@shared/notion-ids';
 import { CHANNELS } from '@shared/channels';
 import { settings } from './settings';
@@ -11,7 +11,7 @@ import { openLink } from './open-link';
 import { MAX_LINKS, MAX_NAME } from './notion/writes';
 import { changesSince, mergeChanged, RecentlyTrashed } from './notion/incremental';
 import { cleanMindmapName } from './notion/new-mindmap';
-import { canonicalId, cleanEdgeStyleSet, isBoxSize, isColor, isFontSize, isShape, type NodeStylePatch } from '@shared/styles';
+import { canonicalId, cleanEdgeStyle, cleanEdgeStyleSet, isBoxSize, isColor, isFontSize, isShape, type EdgeStyle, type NodeStylePatch } from '@shared/styles';
 import { attachImages, clearImages, scanNow, scheduleImages } from './images';
 import { MAX_PROP_NAME, PROP_TYPES, type MindmapSchema, type PropType } from '@shared/props';
 import { Presence } from './presence';
@@ -261,6 +261,49 @@ async function createNode(input: unknown): Promise<Result<MindmapNode>> {
   );
 }
 
+/** Lot de copies de nœuds (copier-coller, dupliquer) : au plus 200, champs vérifiés un par un. */
+const MAX_COPY = 200;
+const KINDS = ['page', 'text', 'shortcut', 'frame'];
+function cleanCopies(v: unknown): NodeCopy[] | null {
+  if (!Array.isArray(v) || !v.length || v.length > MAX_COPY) return null;
+  const out: NodeCopy[] = [];
+  const keys = new Set<string>();
+  for (const raw of v as Record<string, unknown>[]) {
+    if (!raw || typeof raw !== 'object') return null;
+    const { key, name, kind, target, icon, x, y, values, links, edgeStyles } = raw;
+    if (typeof key !== 'string' || !key || key.length > 64 || keys.has(key)) return null;
+    keys.add(key);
+    if (!isName(name) || !KINDS.includes(kind as string) || !isCoord(x) || !isCoord(y)) return null;
+    if (kind === 'shortcut' ? !isLink(target) : target != null) return null;
+    if (icon != null && !isEmoji(icon)) return null;
+    const style = { color: raw.color ?? null, shape: raw.shape ?? null, width: raw.width ?? null, height: raw.height ?? null, fontSize: raw.fontSize ?? null };
+    if ((style.color !== null && !isColor(style.color)) || (style.shape !== null && !isShape(style.shape))) return null;
+    if ((style.width !== null && !isBoxSize(style.width)) || (style.height !== null && !isBoxSize(style.height)) || (style.fontSize !== null && !isFontSize(style.fontSize))) return null;
+    if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length > 100) return null;
+    if (!Array.isArray(links) || links.length > MAX_LINKS || links.some((l) => typeof l !== 'string')) return null;
+    if (!edgeStyles || typeof edgeStyles !== 'object' || Array.isArray(edgeStyles)) return null;
+    const styles: Record<string, EdgeStyle> = {};
+    for (const [k, es] of Object.entries(edgeStyles as Record<string, unknown>)) {
+      const c = cleanEdgeStyle(es);
+      if (c && links.includes(k)) styles[k] = c;
+    }
+    out.push({
+      key,
+      name: (name as string).trim(),
+      kind: kind as NodeKind,
+      target: kind === 'shortcut' ? (target as string) : null,
+      icon: (icon as string | null | undefined) ?? null,
+      x: x as number,
+      y: y as number,
+      ...(style as Pick<NodeCopy, 'color' | 'shape' | 'width' | 'height' | 'fontSize'>),
+      values: values as NodeCopy['values'],
+      links: links as string[],
+      edgeStyles: styles,
+    });
+  }
+  return out;
+}
+
 /** Patch de style valide : chaque champ présent a une valeur permise (null = défaut). */
 function isStylePatch(v: unknown): v is NodeStylePatch {
   const p = v as Record<string, unknown> | null;
@@ -336,6 +379,16 @@ function registerEditing() {
     return withToken(async (api) => scanNow(dsId, pageId, api.imageSource));
   });
   ipcMain.handle(CHANNELS.createNode, (_e, input: unknown) => createNode(input));
+  ipcMain.handle(CHANNELS.copyNodes, (_e, dataSourceId: unknown, items: unknown) => {
+    const clean = cleanCopies(items);
+    if (!isId(dataSourceId) || !clean) return badInput('nœuds à copier invalides');
+    return withToken((api) => api.copyNodes(dataSourceId, clean));
+  });
+  // Presse-papiers : texte seulement (le contenu copié depuis l'app est du texte, voir clip.ts).
+  ipcMain.on(CHANNELS.clipboardWrite, (_e, text: unknown) => {
+    if (typeof text === 'string' && text.length <= 5_000_000) clipboard.writeText(text);
+  });
+  ipcMain.handle(CHANNELS.clipboardRead, () => clipboard.readText());
   ipcMain.handle(CHANNELS.renameNode, async (_e, id: unknown, name: unknown, base: unknown): Promise<Result<{ conflict: string | null }>> => {
     if (!isId(id) || !isName(name) || (base !== undefined && base !== null && (typeof base !== 'string' || base.length > MAX_NAME))) return badInput('nom invalide');
     return withToken((api) => api.renameNode(id, name.trim(), (base as string | null) ?? undefined));

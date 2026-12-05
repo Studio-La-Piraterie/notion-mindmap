@@ -5,7 +5,12 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-Rien pour l'instant.
+Prêt, pas encore publié :
+- **Dupliquer** : **Ctrl+D** pose une copie de la sélection juste à droite ; **Alt + glisser** pose une copie là où on lâche (l'original reste en place).
+- **Copier-coller** : **Ctrl+C**, **Ctrl+X** (couper), **Ctrl+V** colle sous la souris, aussi dans une autre mindmap. Un texte copié ailleurs devient un texte libre.
+  - Les copies reprennent le nom, le type, le style, la description, les tags, les propriétés et les flèches entre nœuds copiés ; un cadre copié emporte ce qu'il contient. Le contenu des pages Notion n'est pas copié. Ctrl+Z annule.
+- **Plusieurs flèches depuis ou vers un nœud** : elles se superposaient (une flèche retour, ou une flèche qui passe derrière un autre nœud, était cachée sous une autre). Maintenant l'aller et le retour sont courbés de part et d'autre, et une flèche contourne les nœuds sur son chemin.
+- **Description des fiches** : elle se replie à la largeur du nœud ; un nœud redimensionné affiche tout ce qui tient dans sa taille. En taille automatique, 6 lignes au plus (au lieu de 3).
 
 ## À venir
 

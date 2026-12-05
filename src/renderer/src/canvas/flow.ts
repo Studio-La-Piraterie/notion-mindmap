@@ -19,6 +19,8 @@ export type MindFlowNode = Node<MindNodeData, 'mind' | 'frame'>;
 
 export type MindEdgeData = {
   style?: EdgeStyle;
+  /** Il y a aussi une flèche dans l'autre sens : les deux sont courbées de part et d'autre. */
+  pair?: boolean;
   /** Texte de la flèche en cours de saisie. */
   editing?: boolean;
 };
@@ -86,6 +88,7 @@ export function toFlow(
   });
 
   const ids = new Set(source.map((n) => n.id));
+  const byId = new Map(source.map((n) => [n.id, n]));
   const seen = new Set<string>();
   const edges: MindFlowEdge[] = [];
   for (const n of source) {
@@ -96,7 +99,11 @@ export function toFlow(
       seen.add(id);
       const style = n.edgeStyles?.[child];
       const editing = id === editingEdgeId;
-      edges.push({ id, source: n.id, target: child, type: 'floating', ...edgeMarkers(style), data: style || editing ? { style, editing } : {} });
+      const pair = !!byId.get(child)?.links.includes(n.id);
+      const d: MindEdgeData = {};
+      if (style || editing) Object.assign(d, { style, editing });
+      if (pair) d.pair = true;
+      edges.push({ id, source: n.id, target: child, type: 'floating', ...edgeMarkers(style), data: d });
     }
   }
   return { nodes, edges, unplaced: source.length - placed.length };

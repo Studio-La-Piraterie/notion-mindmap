@@ -1,6 +1,6 @@
 // Barres d'outils flottantes façon Miro : au-dessus des nœuds sélectionnés, ou au milieu de la flèche sélectionnée.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { EdgeToolbar, NodeToolbar, Position, useInternalNode } from '@xyflow/react';
+import { EdgeToolbar, NodeToolbar, Position } from '@xyflow/react';
 import {
   COLORS,
   COLOR_LABELS,
@@ -17,7 +17,7 @@ import {
   type NodeStyle,
 } from '@shared/styles';
 import type { MindFlowEdge, MindFlowNode } from './flow';
-import { borderPoint } from './FloatingEdge';
+import { useEdgeGeometry } from './FloatingEdge';
 import { DEFAULT_STICKY, DEFAULT_STROKE, PALETTE } from './palette';
 
 type Menu = 'shape' | 'color' | 'font' | 'dir' | 'line' | null;
@@ -306,13 +306,10 @@ function HeadIcon({ open }: { open: boolean }) {
 /** Barre au milieu de la première flèche sélectionnée ; s'applique à toutes les flèches sélectionnées. */
 export function EdgeStyleToolbar({ edges, actions }: { edges: MindFlowEdge[]; actions: EdgeToolbarActions }) {
   const first = edges[0];
-  const s = useInternalNode<MindFlowNode>(first.source);
-  const t = useInternalNode<MindFlowNode>(first.target);
+  const g = useEdgeGeometry(first.source, first.target, !!first.data?.pair);
   const { menu, setMenu, toggle, ref } = useMenu(edges.map((e) => e.id).join(','));
-  if (!s || !t) return null;
-  // Au milieu de la partie visible de la flèche (là où s'affiche son texte), au-dessus.
-  const a = borderPoint(s, t);
-  const b = borderPoint(t, s);
+  if (!g) return null;
+  // Au milieu de la flèche (là où s'affiche son texte), au-dessus.
   const looks = edges.map((e) => edgeLook(e.data?.style));
   const color = common(looks.map((l) => l.color));
   const line = common(looks.map((l) => l.line));
@@ -324,7 +321,7 @@ export function EdgeStyleToolbar({ edges, actions }: { edges: MindFlowEdge[]; ac
   };
 
   return (
-    <EdgeToolbar edgeId={first.id} x={(a.x + b.x) / 2} y={(a.y + b.y) / 2} isVisible alignY="bottom">
+    <EdgeToolbar edgeId={first.id} x={g.mid.x} y={g.mid.y} isVisible alignY="bottom">
       <div className="style-toolbar edge nodrag nopan" ref={ref} onDoubleClick={(e) => e.stopPropagation()}>
         <div className="tb-group">
           <ToolButton title="Couleur de la flèche" active={menu === 'color'} onClick={() => toggle('color')}>

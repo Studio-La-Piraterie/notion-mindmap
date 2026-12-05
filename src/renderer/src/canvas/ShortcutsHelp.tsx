@@ -15,7 +15,10 @@ const GROUPS: { title: string; items: Item[] }[] = [
       [<K key="k">T</K>, 'Texte libre, sous la souris'],
       [<K key="k">R</K>, 'Raccourci vers une page Notion ou un lien'],
       [<K key="k">F</K>, 'Cadre (autour des nœuds sélectionnés s’il y en a)'],
-      ['Point bleu → un nœud', 'Flèche entre deux nœuds'],
+      ['Point bleu → un nœud', 'Flèche entre deux nœuds (autant qu’on veut, dans les deux sens)'],
+      [plus('Ctrl', 'D'), 'Dupliquer la sélection (à droite)'],
+      [<Fragment key="k"><K>Alt</K> + glisser</Fragment>, 'Poser une copie là où on lâche'],
+      [<Fragment key="k">{plus('Ctrl', 'C')} · {plus('Ctrl', 'X')} · {plus('Ctrl', 'V')}</Fragment>, 'Copier · couper · coller (sous la souris, aussi dans une autre mindmap)'],
     ],
   },
   {

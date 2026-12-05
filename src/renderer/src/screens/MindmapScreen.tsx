@@ -19,13 +19,14 @@ import {
   type ResizeParams,
   SelectionMode,
 } from '@xyflow/react';
-import type { AppError, MindmapNode, MindmapSummary, NodePosition, PageHit, PresenceState, Result, ValueConflict } from '@shared/types';
+import type { AppError, MindmapNode, MindmapSummary, NodeCopy, NodePosition, PageHit, PresenceState, Result, ValueConflict } from '@shared/types';
 import type { EdgeStylePatch, EdgeStyleSet, NodeStyle } from '@shared/styles';
 import { panelUrl } from '@shared/notion-ids';
 import { mergeEdges, mergeNodes, toFlow, type MindFlowEdge, type MindFlowNode } from '../canvas/flow';
 import { MindNode, NodeEditorContext, type NodeEditor } from '../canvas/MindNode';
 import { FrameNode } from '../canvas/FrameNode';
 import { carried, frameAround, FRAME_SIZE, fullyInside, type Box } from '../canvas/frames';
+import { clipText, copiesBounds, copyIds, draftFromCopy, DUPLICATE_GAP, placeCopies, toCopies } from '../canvas/clip';
 import { EdgeEditorContext, FloatingEdge, type EdgeEditor } from '../canvas/FloatingEdge';
 import { EdgeStyleToolbar, NodeStyleToolbar, type EdgeToolbarActions, type NodeToolbarActions } from '../canvas/StyleToolbar';
 import { useMindmapSync, type SyncState } from '../canvas/useMindmapSync';
@@ -70,6 +71,9 @@ const isMac = navigator.platform.toLowerCase().includes('mac');
 const NEW_NODE_OFFSET = { x: 60, y: 18 };
 const FIT_OPTIONS = { padding: 0.2, maxZoom: 1.2 };
 const STICKY_SIZE = 160;
+
+/** Dernière copie faite dans l'app (Ctrl+C) et le texte mis dans le presse-papiers pour elle. */
+let lastClip: { text: string; items: NodeCopy[] } | null = null;
 
 /** Nœud qui a une page à ouvrir et peut avoir des enfants (pas un texte libre ni un cadre). */
 const hasPage = (n: MindmapNode) => n.kind === 'page' || n.kind === 'shortcut';
@@ -133,9 +137,17 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
   // Nœuds et flèches contrôlés : React Flow y écrit sélection, glisser et tailles ; on les reconstruit à chaque changement de données.
   const [nodes, setNodes] = useState<MindFlowNode[] | null>(null);
   const [edges, setEdges] = useState<MindFlowEdge[]>([]);
+  /** Nœuds à sélectionner (seuls) au prochain affichage : ceux qu'on vient de coller ou dupliquer. */
+  const selectNext = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!graph) return;
-    setNodes((prev) => mergeNodes(graph.nodes, prev ?? [], realIds.current));
+    setNodes((prev) => {
+      const next = mergeNodes(graph.nodes, prev ?? [], realIds.current);
+      const sel = selectNext.current;
+      if (!sel || !next.some((n) => sel.has(n.id))) return next;
+      selectNext.current = null;
+      return next.map((n) => (n.selected === sel.has(n.id) ? n : { ...n, selected: sel.has(n.id) }));
+    });
     setEdges((prev) => mergeEdges(graph.edges, prev));
   }, [graph]);
   // Sélection par zone : un cadre n'est pris que s'il est entièrement dans la zone (sinon sélectionner son contenu
@@ -444,6 +456,78 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     [apply, current, dsId, save],
   );
 
+  // --- Copier, coller, dupliquer ------------------------------------------------------------
+  // Les copies reprennent nom, type, style, Description, Tags et propriétés, et les flèches entre nœuds copiés ;
+  // pas le contenu des pages. Un cadre copié emporte ce qu'il contient.
+
+  /** Copies des nœuds sélectionnés (positions du canva), ou null si rien à copier. */
+  const selectionCopies = (): NodeCopy[] | null => {
+    const d = current();
+    const all = flow.getNodes().filter((n) => !isTemp(n.id));
+    const ids = copyIds(all.filter((n) => n.selected).map((n) => n.id), all.map(boxOf));
+    if (!d || !ids.length) return null;
+    return toCopies(d.nodes, ids, new Map(all.map((n) => [n.id, n.position])));
+  };
+  const sizesOf = () => new Map(flow.getNodes().map((n) => [n.id, { width: n.measured?.width ?? 0, height: n.measured?.height ?? 0 }]));
+
+  /** Crée les copies (déjà placées, clés provisoires) : affichées tout de suite, écrites dans Notion en un lot. */
+  const insertCopies = (items: NodeCopy[]) => {
+    if (!items.length) return;
+    const keys = items.map((i) => i.key);
+    for (const k of keys) creating.current.add(k);
+    record({ undo: [{ t: 'trash', ids: keys }], redo: [{ t: 'restore', ids: keys }] });
+    selectNext.current = new Set(keys);
+    apply((d) => ({ ...d, nodes: [...d.nodes, ...items.map(draftFromCopy)] }));
+    save(
+      async () => {
+        try {
+          return await window.api.copyNodes(dsId, items);
+        } finally {
+          for (const k of keys) creating.current.delete(k);
+        }
+      },
+      ({ nodes: real, schema }) => {
+        apply(setSchema(schema));
+        real.forEach((r, i) => {
+          realIds.current.set(keys[i], r.id);
+          apply(replaceTemp(keys[i], r));
+        });
+      },
+    );
+  };
+
+  const copySelection = () => {
+    const items = selectionCopies();
+    if (!items) return false;
+    const text = clipText(items);
+    lastClip = { text, items };
+    window.api.clipboardWrite(text);
+    return true;
+  };
+
+  /** Ctrl+V : la dernière copie de l'app, centrée sous la souris (sinon au centre du canva) ; un texte venu d'ailleurs devient un texte libre. */
+  const paste = async () => {
+    const text = await window.api.clipboardRead();
+    const r = canvasRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const at = flow.screenToFlowPosition(pointer.current ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    if (lastClip && text === lastClip.text) {
+      const box = copiesBounds(lastClip.items, sizesOf());
+      insertCopies(placeCopies(lastClip.items, at.x - box.x - box.width / 2, at.y - box.y - box.height / 2, newTempId).items);
+    } else if (text.trim()) {
+      const name = text.replace(/\s+/g, ' ').trim().slice(0, 2000);
+      insertCopies([{ key: newTempId(), name, kind: 'text', target: null, icon: null, x: Math.round(at.x - 20), y: Math.round(at.y - 14), color: null, shape: null, width: null, height: null, fontSize: null, values: {}, links: [], edgeStyles: {} }]);
+    }
+  };
+
+  /** Ctrl+D : copie posée juste à droite de la sélection. */
+  const duplicate = () => {
+    const items = selectionCopies();
+    if (!items) return;
+    const box = copiesBounds(items, sizesOf());
+    insertCopies(placeCopies(items, box.width + DUPLICATE_GAP, 0, newTempId).items);
+  };
+
   // --- Renommer, redimensionner --------------------------------------------------------
 
   const releaseResize = useRef<(() => void) | null>(null);
@@ -500,10 +584,14 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
   const releaseDrag = useRef<(() => void) | null>(null);
   /** Pendant le glisser d'un cadre : nœuds emportés → cadre qui les emporte, et positions de départ. */
   const carry = useRef<{ by: Map<string, string>; start: Map<string, { x: number; y: number }> } | null>(null);
-  const onNodeDragStart = (_: unknown, __: unknown, dragged: MindFlowNode[]) => {
+  /** Alt + glisser : positions de départ des nœuds glissés (ils y reviennent, des copies sont posées à l'arrivée). */
+  const altCopy = useRef<Map<string, { x: number; y: number }> | null>(null);
+  const onNodeDragStart = (e: { altKey?: boolean }, __: unknown, dragged: MindFlowNode[]) => {
     releaseDrag.current ??= hold();
     setMoving(true);
     carry.current = null;
+    altCopy.current = e.altKey ? new Map(flow.getNodes().map((n) => [n.id, { ...n.position }])) : null;
+    document.body.classList.toggle('copy-drag', !!e.altKey);
     if (!dragged.some((n) => n.type === 'frame')) return;
     const all = flow.getNodes().filter((n) => !isTemp(n.id));
     const by = carried(dragged.map((n) => n.id), all.map(boxOf));
@@ -535,6 +623,18 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     const c = carry.current;
     carry.current = null;
     const moved = [...dragged, ...(c ? flow.getNodes().filter((n) => c.by.has(n.id)) : [])];
+    const startAt = altCopy.current;
+    altCopy.current = null;
+    document.body.classList.remove('copy-drag');
+    if (startAt) {
+      // Alt + glisser : les originaux reviennent à leur place, leurs copies sont posées là où on a lâché.
+      const d = current();
+      const ids = moved.filter((n) => !isTemp(n.id)).map((n) => n.id);
+      const items = d ? toCopies(d.nodes, ids, new Map(moved.map((n) => [n.id, n.position]))) : [];
+      setNodes((ns) => ns && ns.map((n) => (startAt.has(n.id) && moved.some((m) => m.id === n.id) ? { ...n, position: startAt.get(n.id)! } : n)));
+      insertCopies(placeCopies(items, 0, 0, newTempId).items);
+      return;
+    }
     const before = new Map(current()?.nodes.map((n) => [n.id, n]));
     const positions: NodePosition[] = moved
       .filter((n) => !isTemp(n.id))
@@ -803,6 +903,12 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
           e.preventDefault();
           if (key === 'y' || e.shiftKey) redo();
           else undo();
+        } else if ((key === 'c' || key === 'x' || key === 'd' || key === 'v') && !editingId && !editingEdgeId && nodes) {
+          // Copier, couper, dupliquer, coller (dans un champ de saisie, ces touches gardent leur rôle habituel).
+          e.preventDefault();
+          if (key === 'v') void paste();
+          else if (key === 'd') duplicate();
+          else if (copySelection() && key === 'x') deleteSelected();
         } else if (key === 'a' && !editingId && !editingEdgeId) {
           // Ctrl+A : tous les nœuds (pas les nœuds en cours de création).
           e.preventDefault();

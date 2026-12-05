@@ -1,5 +1,5 @@
 // Types partagés entre le processus principal, le preload et l'interface.
-import type { ColorName, EdgeStyles, EdgeStyleSet, NodeShape, NodeStylePatch } from './styles';
+import type { ColorName, EdgeStyle, EdgeStyles, EdgeStyleSet, NodeShape, NodeStylePatch } from './styles';
 import type { MindmapSchema, PropType, PropValue } from './props';
 
 /** Codes d'erreur que l'interface sait présenter. */
@@ -162,6 +162,28 @@ export type PeekState = { visible: boolean; url: string; title: string; loading:
 
 export type Cached<T> = { data: T; fetchedAt: string } | null;
 
+/**
+ * Nœud à recréer (copier-coller, dupliquer) : tout sauf l'ID et le contenu de la page. `key` identifie le nœud
+ * dans le lot (liens et styles de flèches entre nœuds du lot) ; values = Description, Tags et propriétés par nom.
+ */
+export type NodeCopy = {
+  key: string;
+  name: string;
+  kind: NodeKind;
+  target: string | null;
+  icon: string | null;
+  x: number;
+  y: number;
+  color: ColorName | null;
+  shape: NodeShape | null;
+  width: number | null;
+  height: number | null;
+  fontSize: number | null;
+  values: Record<string, PropValue>;
+  links: string[];
+  edgeStyles: Record<string, EdgeStyle>;
+};
+
 /** API exposée à l'interface par le preload (window.api). */
 export interface MindmapApi {
   getSettings(): Promise<Result<SettingsState>>;
@@ -184,6 +206,14 @@ export interface MindmapApi {
    * (wholePage), sinon seulement la base « Nœuds » et le lien « Ouvrir dans Mindmap ».
    */
   trashMindmap(m: MindmapSummary): Promise<Result<{ wholePage: boolean }>>;
+  /**
+   * Crée des copies de nœuds (même ordre que `items`) avec leurs liens et styles de flèches entre eux.
+   * Valeurs des propriétés absentes de cette mindmap ignorées ; options manquantes ajoutées au schéma.
+   */
+  copyNodes(dataSourceId: string, items: NodeCopy[]): Promise<Result<{ nodes: MindmapNode[]; schema: MindmapSchema }>>;
+  /** Presse-papiers du système (texte). */
+  clipboardWrite(text: string): void;
+  clipboardRead(): Promise<string>;
   /** Mindmap demandée par un lien « Ouvrir dans Mindmap » et pas encore ouverte, sinon null. */
   takeOpenRequest(): Promise<Result<MindmapSummary> | null>;
   /** Prévient qu'un lien « Ouvrir dans Mindmap » attend (lire avec takeOpenRequest). */
