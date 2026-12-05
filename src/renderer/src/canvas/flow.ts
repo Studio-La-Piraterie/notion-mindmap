@@ -4,6 +4,7 @@ import type { MindmapNode } from '@shared/types';
 import { edgeLook, type EdgeStyle } from '@shared/styles';
 import { isTemp } from './editing';
 import { DEFAULT_STROKE, PALETTE } from './palette';
+import { byAreaDesc, FRAME_SIZE, FRAME_Z } from './frames';
 
 export type MindNodeData = {
   node: MindmapNode;
@@ -14,7 +15,7 @@ export type MindNodeData = {
   /** Page affichée dans le panneau Notion. */
   open?: boolean;
 };
-export type MindFlowNode = Node<MindNodeData, 'mind'>;
+export type MindFlowNode = Node<MindNodeData, 'mind' | 'frame'>;
 
 export type MindEdgeData = {
   style?: EdgeStyle;
@@ -62,7 +63,9 @@ export function toFlow(
 
   // Nœuds sans position (ajoutés dans Notion) : en colonne à droite de la carte, dans l'ordre reçu.
   let i = 0;
-  const nodes: MindFlowNode[] = source.map((n) => {
+  // Cadres d'abord (les grands avant les petits) : dessinés sous le reste.
+  const ordered = [...source.filter((n) => n.kind === 'frame').sort(byAreaDesc), ...source.filter((n) => n.kind !== 'frame')];
+  const nodes: MindFlowNode[] = ordered.map((n) => {
     const hasPos = n.x !== null && n.y !== null;
     const position = hasPos ? { x: n.x!, y: n.y! } : { x: maxX + UNPLACED_GAP_X, y: minY + UNPLACED_STEP_Y * i++ };
     const pending = isTemp(n.id);
@@ -70,6 +73,11 @@ export function toFlow(
     const node: MindFlowNode = { id: n.id, type: 'mind', position, data: { node: n, editing, pending: pending && !editing, open: n.id === openId } };
     // Taille fixée sur le canva : React Flow l'applique au cadre du nœud.
     if (n.width && n.height) Object.assign(node, { width: n.width, height: n.height });
+    // Cadre : toujours une taille, sous les flèches et les nœuds, déplacé par son titre, sans flèche.
+    if (n.kind === 'frame') {
+      Object.assign(node, { type: 'frame', zIndex: FRAME_Z, connectable: false, dragHandle: '.frame-title' });
+      if (!node.width) Object.assign(node, { width: FRAME_SIZE.width, height: FRAME_SIZE.height });
+    }
     // Un nœud provisoire n'a pas encore d'ID Notion : ni déplacement, ni flèche, ni suppression tant qu'il n'est pas créé.
     if (pending) Object.assign(node, { draggable: false, connectable: false, deletable: false, selectable: editing });
     // Taille de départ : sans elle, React Flow masque le nœud jusqu'à sa mesure et le champ de saisie ne peut pas prendre le focus.

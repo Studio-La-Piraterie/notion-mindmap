@@ -17,7 +17,7 @@ export const PROP = {
 } as const;
 
 /** Valeurs du select Type. */
-export const KIND_LABELS = { page: 'Page', shortcut: 'Raccourci', text: 'Texte' } as const;
+export const KIND_LABELS = { page: 'Page', shortcut: 'Raccourci', text: 'Texte', frame: 'Cadre' } as const;
 
 /** Forme minimale d'une propriété de schéma renvoyée par l'API (data source). */
 export type SchemaProperty = {

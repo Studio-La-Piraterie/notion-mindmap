@@ -83,6 +83,10 @@ describe('pageToNode — styles', () => {
     );
     expect(node).toMatchObject({ kind: 'text', shape: 'diamond', width: 221, height: 90, fontSize: 24, edgeStyles: { [ID]: { color: 'red', label: 'cause' } } });
   });
+  it('lit le type Cadre', () => {
+    expect(pageToNode(page({ Type: { type: 'select', select: { name: 'Cadre' } } })).node.kind).toBe('frame');
+    expect(pageToNode(page({ Type: { type: 'select', select: { name: 'Autre' } } })).node.kind).toBe('page');
+  });
   it('ignore des valeurs absurdes', () => {
     const { node } = pageToNode(
       page({ Largeur: { type: 'number', number: -5 }, 'Taille du texte': { type: 'number', number: 9999 }, Forme: { type: 'select', select: { name: '???' } } }),

@@ -121,10 +121,12 @@ export function NodeStyleToolbar({ nodes, actions }: { nodes: MindFlowNode[]; ac
   const data = nodes.map((n) => n.data.node);
   const allText = data.every((n) => n.kind === 'text');
   const anyText = data.some((n) => n.kind === 'text');
+  // Cadre : couleur, titre et suppression seulement (sa taille se règle aux coins).
+  const anyFrame = data.some((n) => n.kind === 'frame');
   const shape = common(data.map((n) => n.shape ?? 'rounded'));
   const color = common(data.map((n) => n.color ?? null));
   const font = common(data.map((n) => n.fontSize ?? (n.kind === 'text' ? DEFAULT_TEXT_FONT_SIZE : DEFAULT_FONT_SIZE)));
-  const sized = data.some((n) => n.width && n.height);
+  const sized = !anyFrame && data.some((n) => n.width && n.height);
   const single = data.length === 1 ? data[0] : null;
   const sticky = shape === 'sticky';
   const fill: Fill = (c) => {
@@ -154,10 +156,11 @@ export function NodeStyleToolbar({ nodes, actions }: { nodes: MindFlowNode[]; ac
     return () => window.removeEventListener('pointerdown', close, true);
   }, [propsOpen, ref, setMenu]);
 
+  // Toujours au-dessus des nœuds (React Flow la place juste au-dessus des nœuds choisis : sous le fond pour un cadre).
   return (
-    <NodeToolbar nodeId={ids} isVisible position={Position.Top} offset={14}>
+    <NodeToolbar nodeId={ids} isVisible position={Position.Top} offset={14} style={{ zIndex: 3000 }}>
       <div className="style-toolbar nodrag nopan" ref={ref} onDoubleClick={(e) => e.stopPropagation()}>
-        {!anyText && (
+        {!anyText && !anyFrame && (
           <div className="tb-group">
             <ToolButton title="Forme" active={menu === 'shape'} onClick={() => toggle('shape')}>
               <ShapeIcon shape={shape ?? 'rounded'} />
@@ -187,6 +190,7 @@ export function NodeStyleToolbar({ nodes, actions }: { nodes: MindFlowNode[]; ac
           </ToolButton>
           {menu === 'color' && <ColorMenu value={color} fill={fill} onPick={(c) => apply({ color: c })} noneLabel={noneLabel} />}
         </div>
+        {!anyFrame && (
         <div className="tb-group">
           <ToolButton title="Taille du texte" active={menu === 'font'} onClick={() => toggle('font')} wide>
             <span className="tb-font">{font ?? '–'}</span>
@@ -202,6 +206,7 @@ export function NodeStyleToolbar({ nodes, actions }: { nodes: MindFlowNode[]; ac
             </div>
           )}
         </div>
+        )}
         {sized && (
           <ToolButton title="Taille automatique (selon le texte)" onClick={() => apply({ width: null, height: null })}>
             <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
@@ -211,13 +216,13 @@ export function NodeStyleToolbar({ nodes, actions }: { nodes: MindFlowNode[]; ac
         )}
         <Sep />
         {single && (
-          <ToolButton title={single.kind === 'text' ? 'Modifier le texte (F2)' : 'Renommer (F2)'} onClick={actions.rename}>
+          <ToolButton title={single.kind === 'text' ? 'Modifier le texte (F2)' : single.kind === 'frame' ? 'Renommer le cadre (F2)' : 'Renommer (F2)'} onClick={actions.rename}>
             <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
               <path d="M4 16h3l9-9-3-3-9 9v3zM12 5l3 3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
             </svg>
           </ToolButton>
         )}
-        {single && single.kind !== 'text' && (
+        {single && (single.kind === 'page' || single.kind === 'shortcut') && (
           <ToolButton title="Ouvrir la page dans le panneau" onClick={actions.open}>
             <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
               <rect x="3" y="4" width="14" height="12" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />

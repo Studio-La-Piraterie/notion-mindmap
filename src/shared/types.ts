@@ -72,8 +72,9 @@ export type MindmapSummary = {
   lastEditedTime: string;
 };
 
-/** page = nœud classique ; shortcut = raccourci vers une page existante ; text = texte libre sur le canva. */
-export type NodeKind = 'page' | 'shortcut' | 'text';
+/** page = nœud classique ; shortcut = raccourci vers une page existante ; text = texte libre sur le canva ;
+ * frame = cadre (titre + zone ; déplacer le cadre déplace les nœuds posés dedans). */
+export type NodeKind = 'page' | 'shortcut' | 'text' | 'frame';
 
 /** Un nœud = une ligne de la base « Nœuds ». */
 export type MindmapNode = {
@@ -178,6 +179,11 @@ export interface MindmapApi {
   placeChildren(kind: 'page' | 'database', id: string): Promise<Result<PlaceNode[]>>;
   /** Crée une mindmap : sous-page, nouvelle ligne d'une base, ou dans une page existante. */
   createMindmap(input: NewMindmapInput): Promise<Result<MindmapSummary>>;
+  /**
+   * Met une mindmap à la corbeille Notion : toute sa page si l'app l'a créée et qu'elle ne contient rien d'autre
+   * (wholePage), sinon seulement la base « Nœuds » et le lien « Ouvrir dans Mindmap ».
+   */
+  trashMindmap(m: MindmapSummary): Promise<Result<{ wholePage: boolean }>>;
   /** Mindmap demandée par un lien « Ouvrir dans Mindmap » et pas encore ouverte, sinon null. */
   takeOpenRequest(): Promise<Result<MindmapSummary> | null>;
   /** Prévient qu'un lien « Ouvrir dans Mindmap » attend (lire avec takeOpenRequest). */

@@ -51,6 +51,7 @@ button.tab.active { color: var(--text); background: #efeeeb; }
 .ok { color: var(--ok); font-weight: 500; }
 .alert { padding: 10px 12px; border-radius: 6px; }
 .alert.error { background: #fdebec; color: #9f2f2d; }
+.alert.ok { background: #edf3ec; color: #2b5d3a; }
 .alert.warn { display: flex; align-items: flex-start; gap: 10px; background: #fbf3db; color: #6f4e09; }
 .alert.warn span { flex: 1; }
 button.alert-close { border: none; background: transparent; padding: 0 2px; font-size: 16px; line-height: 1; color: inherit; }
@@ -69,7 +70,9 @@ details ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
 
 /* Canva */
 .mindmap-screen { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.canvas-bar { display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.canvas-bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
+/* Barre compacte : elle tient sur une ligne avec le bouton Cadre (le titre se réduit en premier). */
+.canvas-bar button { padding: 6px 10px; }
 .canvas-bar .history-btn { font-size: 18px; line-height: 1; padding: 5px 10px; }
 .canvas-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 60px; max-width: 280px; }
 .canvas-alert { margin: 8px 16px 0; }
@@ -332,3 +335,24 @@ button.presence-avatar:hover { transform: translateY(-1px); }
 }
 .me-avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 .me-colors { display: flex; gap: 4px; margin-top: 8px; }
+
+/* Cadres : zone sous les nœuds ; seul le titre (et les poignées de taille) prend la souris, le reste laisse
+   passer les clics vers le fond (créer un nœud, sélectionner par glisser). */
+.react-flow__node.react-flow__node-frame { pointer-events: none !important; } /* React Flow le met en style inline */
+.react-flow__node-frame .frame-title, .react-flow__node-frame .react-flow__resize-control { pointer-events: all; }
+.frame-node {
+  --frame-bg: rgba(255, 255, 255, 0.75); --frame-border: #c9c8c4; --frame-title: var(--text);
+  position: relative; width: 100%; height: 100%; box-sizing: border-box;
+  background: var(--frame-bg); border: 1.5px solid var(--frame-border); border-radius: 8px;
+}
+.frame-node.selected { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+.frame-node.pending { opacity: 0.7; }
+.frame-node.viewed { outline: 2px solid var(--viewer); outline-offset: 3px; }
+.frame-title {
+  display: flex; align-items: center; height: 34px; padding: 0 12px; box-sizing: border-box;
+  border-bottom: 1px solid color-mix(in srgb, var(--frame-border) 45%, transparent); border-radius: 7px 7px 0 0;
+  color: var(--frame-title); font-size: 15px; font-weight: 600; cursor: grab;
+}
+.react-flow__node-frame.dragging .frame-title { cursor: grabbing; }
+.frame-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frame-title .mind-input { font-weight: 600; text-align: left; cursor: text; }

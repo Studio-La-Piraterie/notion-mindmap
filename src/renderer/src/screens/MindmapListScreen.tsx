@@ -13,11 +13,38 @@ type Props = {
 
 const dateFmt = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 
+export const trashQuestion = (title: string) =>
+  `Supprimer la mindmap « ${title} » ?
+
+Elle part à la corbeille Notion avec tous ses nœuds (récupérable depuis la corbeille de Notion).`;
+
 export function MindmapListScreen({ rootPage, notice, onDismissNotice, onAuthError, onOpen }: Props) {
   const [items, setItems] = useState<MindmapSummary[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
+  /** Mindmap en cours de suppression, et message une fois supprimée. */
+  const [trashing, setTrashing] = useState<string | null>(null);
+  const [trashed, setTrashed] = useState<string | null>(null);
+
+  async function trash(m: MindmapSummary) {
+    if (!confirm(trashQuestion(m.title))) return;
+    setTrashing(m.dataSourceId);
+    setError(null);
+    setTrashed(null);
+    const r = await window.api.trashMindmap(m);
+    setTrashing(null);
+    if (!r.ok) {
+      if (r.error.code === 'unauthorized' || r.error.code === 'no_token') return onAuthError(r.error);
+      return setError(r.error);
+    }
+    setItems((list) => list && list.filter((x) => x.dataSourceId !== m.dataSourceId));
+    setTrashed(
+      r.data.wholePage
+        ? `« ${m.title} » est dans la corbeille Notion.`
+        : `Mindmap retirée de la page « ${m.title} » (la page et son autre contenu sont gardés ; la base « Nœuds » est dans la corbeille Notion).`,
+    );
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -71,6 +98,15 @@ export function MindmapListScreen({ rootPage, notice, onDismissNotice, onAuthErr
         />
       )}
 
+      {trashed && (
+        <div className="alert ok" role="status">
+          {trashed}{' '}
+          <button className="link" onClick={() => setTrashed(null)}>
+            Fermer
+          </button>
+        </div>
+      )}
+
       {error && (
         <div className="alert error">
           {error.message}{' '}
@@ -110,6 +146,17 @@ export function MindmapListScreen({ rootPage, notice, onDismissNotice, onAuthErr
                 title="Ouvrir la page dans Notion"
               >
                 Notion ↗
+              </button>
+              <button
+                className="danger"
+                disabled={trashing !== null}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void trash(m);
+                }}
+                title="Mettre la mindmap à la corbeille Notion"
+              >
+                {trashing === m.dataSourceId ? 'Suppression…' : 'Supprimer'}
               </button>
             </li>
           ))}

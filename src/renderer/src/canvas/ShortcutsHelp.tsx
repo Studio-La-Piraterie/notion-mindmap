@@ -14,6 +14,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       [<K key="k">N</K>, 'Post-it, sous la souris'],
       [<K key="k">T</K>, 'Texte libre, sous la souris'],
       [<K key="k">R</K>, 'Raccourci vers une page Notion ou un lien'],
+      [<K key="k">F</K>, 'Cadre (autour des nœuds sélectionnés s’il y en a)'],
       ['Point bleu → un nœud', 'Flèche entre deux nœuds'],
     ],
   },
@@ -22,7 +23,8 @@ const GROUPS: { title: string; items: Item[] }[] = [
     items: [
       [<Fragment key="k"><K>F2</K> ou <K>Entrée</K></Fragment>, 'Renommer'],
       [<K key="k">P</K>, 'Propriétés : description, tags…'],
-      ['Coins et bords', 'Redimensionner le nœud sélectionné'],
+      ['Coins et bords', 'Redimensionner le nœud ou le cadre sélectionné'],
+      ['Glisser le titre d’un cadre', 'Le déplacer avec tout ce qu’il contient'],
       ['Double-clic sur une flèche', 'Texte de la flèche'],
       [<K key="k">Suppr</K>, 'Supprimer (nœuds → corbeille Notion)'],
       [<Fragment key="k">{plus('Ctrl', 'Z')} · {plus('Ctrl', 'Y')}</Fragment>, 'Annuler · rétablir'],

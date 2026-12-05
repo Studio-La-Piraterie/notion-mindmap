@@ -39,7 +39,7 @@ export function planStyleSchema(properties: Record<string, SchemaProperty>): Sty
   for (const c of COLORS) colorOptions[c] = colors.find((o) => o.color === c)?.name ?? colorWanted.find((w) => w.color === c)!.name;
 
   select(PROP.shape, SHAPES.map((s) => ({ name: SHAPE_LABELS[s], color: 'default' })), (o, w) => o.name.toLowerCase() === w.name.toLowerCase());
-  select(PROP.type, [{ name: KIND_LABELS.text, color: 'gray' }], (o, w) => o.name === w.name);
+  select(PROP.type, [{ name: KIND_LABELS.text, color: 'gray' }, { name: KIND_LABELS.frame, color: 'orange' }], (o, w) => o.name === w.name);
 
   for (const name of [PROP.width, PROP.height, PROP.fontSize]) {
     const p = properties[name];

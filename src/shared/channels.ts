@@ -6,6 +6,7 @@ export const CHANNELS = {
   cachedMindmaps: 'mindmaps:cached',
   listMindmaps: 'mindmaps:list',
   createMindmap: 'mindmaps:create',
+  trashMindmap: 'mindmaps:trash',
   searchPlaces: 'mindmaps:search-places',
   placeChildren: 'mindmaps:place-children',
   takeOpenRequest: 'mindmaps:take-open-request',

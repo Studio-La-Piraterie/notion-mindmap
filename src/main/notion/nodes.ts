@@ -1,5 +1,5 @@
 // Conversion d'une ligne de la base « Nœuds » (page Notion) en MindmapNode.
-import type { MindmapNode } from '@shared/types';
+import type { MindmapNode, NodeKind } from '@shared/types';
 import { pageAppUrl } from '@shared/notion-ids';
 import { isBoxSize, isColor, isFontSize, parseEdgeStyles, shapeFromLabel } from '@shared/styles';
 import { KIND_LABELS, PROP } from './schema';
@@ -58,7 +58,7 @@ export function pageToNode(page: RawPage): ParsedNode {
     node: {
       id: page.id,
       name: title?.title?.map((t) => t.plain_text).join('') ?? '',
-      kind: kindName === KIND_LABELS.shortcut ? 'shortcut' : kindName === KIND_LABELS.text ? 'text' : 'page',
+      kind: (Object.keys(KIND_LABELS) as NodeKind[]).find((k) => KIND_LABELS[k] === kindName) ?? 'page',
       target: target?.type === 'url' ? (target.url ?? null) : null,
       x: num(prop(page, PROP.x)),
       y: num(prop(page, PROP.y)),

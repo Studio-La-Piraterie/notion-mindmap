@@ -16,6 +16,7 @@ const api: MindmapApi = {
   searchPlaces: (query) => ipcRenderer.invoke(CHANNELS.searchPlaces, query),
   placeChildren: (kind, id) => ipcRenderer.invoke(CHANNELS.placeChildren, kind, id),
   createMindmap: (input) => ipcRenderer.invoke(CHANNELS.createMindmap, input),
+  trashMindmap: (m) => ipcRenderer.invoke(CHANNELS.trashMindmap, { pageId: m.pageId, databaseId: m.databaseId, dataSourceId: m.dataSourceId }),
   takeOpenRequest: () => ipcRenderer.invoke(CHANNELS.takeOpenRequest),
   onOpenRequest: (listener) => {
     const handler = () => listener();

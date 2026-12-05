@@ -21,7 +21,7 @@ describe('planStyleSchema', () => {
     expect(colors).toHaveLength(2 + 8);
     expect(plan.colorOptions.yellow).toBe('Jaune');
     expect(plan.colorOptions.blue).toBe('Bleu');
-    expect((plan.update!.Type as Opts).select.options.map((o) => o.name)).toEqual(['Page', 'Raccourci', 'Texte']);
+    expect((plan.update!.Type as Opts).select.options.map((o) => o.name)).toEqual(['Page', 'Raccourci', 'Texte', 'Cadre']);
   });
 
   it('ne fait rien quand tout existe déjà', () => {

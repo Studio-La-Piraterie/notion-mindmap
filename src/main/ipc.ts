@@ -114,8 +114,28 @@ async function listMindmaps(): Promise<Result<MindmapSummary[]>> {
     if (found.has(id) || Date.now() - c.at > CREATED_GRACE_MS) created.delete(id);
     else r.data.unshift(c.summary);
   }
+  // Même retard pour une mindmap supprimée : la recherche la renvoie encore quelques secondes.
+  for (const [id, at] of deleted) if (Date.now() - at > CREATED_GRACE_MS) deleted.delete(id);
+  r.data = r.data.filter((m) => !deleted.has(m.dataSourceId));
   cache.setList(r.data);
   return r;
+}
+
+/** Mindmaps mises à la corbeille depuis l'app ces dernières minutes (ID de data source → date). */
+const deleted = new Map<string, number>();
+
+async function trashMindmap(input: unknown): Promise<Result<{ wholePage: boolean }>> {
+  const m = input as { pageId?: unknown; databaseId?: unknown; dataSourceId?: unknown } | null;
+  if (!m || !isId(m.pageId) || !isId(m.databaseId) || !isId(m.dataSourceId)) return fail('invalid_input', 'Mindmap invalide.');
+  const r = await withToken((api) => api.trashMindmap({ pageId: m.pageId as string, databaseId: m.databaseId as string }));
+  if (!r.ok) return r;
+  const id = m.dataSourceId as string;
+  deleted.set(id, Date.now());
+  created.delete(id);
+  placeCache.clear();
+  const list = cache.getList()?.data;
+  if (list) cache.setList(list.filter((x) => x.dataSourceId !== id));
+  return { ok: true, data: { wholePage: r.data } };
 }
 
 /** Arbre des endroits (fenêtre « Nouvelle mindmap ») : chaque page dépliée est relue au plus toutes les 5 min. */
@@ -224,7 +244,7 @@ async function createNode(input: unknown): Promise<Result<MindmapNode>> {
   if (!i || !isId(i.dataSourceId) || !isName(i.name) || !isCoord(i.x) || !isCoord(i.y)) return badInput('nœud invalide');
   const parent = i.parent as { id?: unknown } | null | undefined;
   if (parent != null && !isId(parent.id)) return badInput('parent invalide');
-  if (i.kind !== undefined && i.kind !== 'page' && i.kind !== 'text' && i.kind !== 'shortcut') return badInput('type de nœud invalide');
+  if (i.kind !== undefined && !['page', 'text', 'shortcut', 'frame'].includes(i.kind as string)) return badInput('type de nœud invalide');
   if (i.kind === 'shortcut' && !isLink(i.target)) return badInput('lien du raccourci invalide');
   if (i.icon != null && !isEmoji(i.icon)) return badInput('icône invalide');
   return withToken((api) =>
@@ -399,12 +419,14 @@ export function registerIpc(opts: {
     clearImages();
     live.clear();
     created.clear();
+    deleted.clear();
     placeCache.clear();
     service = null;
     return { ok: true, data: await state() };
   });
   ipcMain.handle(CHANNELS.cachedMindmaps, async (): Promise<Result<Cached<MindmapSummary[]>>> => ({ ok: true, data: cache.getList() }));
   ipcMain.handle(CHANNELS.listMindmaps, () => listMindmaps());
+  ipcMain.handle(CHANNELS.trashMindmap, (_e, input: unknown) => trashMindmap(input));
   ipcMain.handle(CHANNELS.searchPages, async (_e, query: unknown, exclude: unknown): Promise<Result<PageHit[]>> => {
     if (typeof query !== 'string' || query.length > 2000 || (exclude !== undefined && exclude !== null && !isId(exclude))) return fail('invalid_input', 'Recherche invalide.');
     return withToken((api) => api.searchPages(query, (exclude as string | null | undefined) ?? undefined));

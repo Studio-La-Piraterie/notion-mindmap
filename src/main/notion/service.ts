@@ -16,7 +16,7 @@ import { isMindmapSchema, type SchemaProperty } from './schema';
 import { pageToNode, type RawPage } from './nodes';
 import { applyLinkDelta, edgeStylesProps, linksProps, MAX_LINKS, newNodeProps, nodeStyleProps, positionProps, titleProps } from './writes';
 import { planStyleSchema } from './style-schema';
-import { linksProperty, MINDMAP_ICON, newNodesProperties, NODES_DB_TITLE, OPEN_LINK_LABEL, openLinkUrl } from './new-mindmap';
+import { linksProperty, MINDMAP_ICON, mindmapTrashPlan, newNodesProperties, NODES_DB_TITLE, OPEN_LINK_LABEL, openLinkUrl, type TopBlock } from './new-mindmap';
 import { blockPlaceKind, databaseEntryPlaces, dataSourcePlace, titlePropertyName } from './places';
 import { mergeEdgeStyles, type ColorName, type EdgeStyleSet, type NodeStylePatch } from '@shared/styles';
 import {
@@ -258,6 +258,34 @@ export class NotionService {
   }
 
   /**
+   * Met une mindmap à la corbeille Notion (récupérable depuis la corbeille) : la page conteneur entière si l'app l'a
+   * créée et qu'elle ne contient rien d'autre, sinon seulement la base « Nœuds » et le lien « Ouvrir dans Mindmap ».
+   * Renvoie true si toute la page est partie.
+   */
+  async trashMindmap(m: { pageId: string; databaseId: string }): Promise<boolean> {
+    const page = await this.client.pages.retrieve({ page_id: m.pageId });
+    if (!isFullPage(page)) throw new Error('Réponse partielle pour la page de la mindmap');
+    const blocks: TopBlock[] = [];
+    let cursor: string | undefined;
+    do {
+      const res = await this.client.blocks.children.list({ block_id: page.id, start_cursor: cursor, page_size: 100 });
+      for (const b of res.results) {
+        if (!('type' in b) || b.in_trash) continue;
+        const text = b.type === 'paragraph' ? b.paragraph.rich_text.map((t) => t.plain_text).join('') : undefined;
+        blocks.push({ id: b.id, type: b.type, text });
+      }
+      cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
+    } while (cursor);
+    const plan = mindmapTrashPlan(page.icon?.type === 'emoji' ? page.icon.emoji : null, blocks, m.databaseId);
+    if (plan.page) {
+      await this.client.pages.update({ page_id: page.id, in_trash: true });
+      return true;
+    }
+    for (const id of plan.blocks) await this.client.blocks.delete({ block_id: id });
+    return false;
+  }
+
+  /**
    * Mindmap d'une page conteneur (lien « Ouvrir dans Mindmap ») : la première base « Nœuds » parmi ses blocs.
    * Null si la page n'en contient pas.
    */
@@ -406,7 +434,7 @@ export class NotionService {
   /** Crée la page du nœud dans la base, puis l'ajoute aux liens du parent s'il y en a un. */
   async createNode(input: NewNodeInput): Promise<MindmapNode> {
     const kind = input.kind ?? 'page';
-    if (kind === 'text') await this.styleSchema(input.dataSourceId); // option « Texte » du select Type
+    if (kind === 'text' || kind === 'frame') await this.styleSchema(input.dataSourceId); // options « Texte » et « Cadre » du select Type
     const page = await this.client.pages.create({
       parent: { type: 'data_source_id', data_source_id: input.dataSourceId },
       properties: newNodeProps(input.name, input.x, input.y, kind, input.target ?? null) as never,

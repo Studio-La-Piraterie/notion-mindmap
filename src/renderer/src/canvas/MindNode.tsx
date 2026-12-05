@@ -141,9 +141,11 @@ function CardDetails({ view }: { view: CardView }) {
   );
 }
 
-type NameInputProps = { initial: string; text: boolean; onCommit: (v: string, next?: 'child') => void; onCancel: () => void };
+/** `text` : pas d'enfant avec Tab (texte libre, cadre) ; `label` : texte d'aide (sinon selon `text`). */
+type NameInputProps = { initial: string; text: boolean; label?: string; onCommit: (v: string, next?: 'child') => void; onCancel: () => void };
 
-function NameInput({ initial, text, onCommit, onCancel }: NameInputProps) {
+export function NameInput({ initial, text, label, onCommit, onCancel }: NameInputProps) {
+  const hint = label ?? (text ? 'Texte' : 'Nom du nœud');
   const done = useRef(false);
   const ref = useRef<HTMLInputElement>(null);
   // React Flow garde un nouveau nœud invisible tant qu'il n'est pas mesuré : autoFocus échoue, on réessaie
@@ -171,8 +173,8 @@ function NameInput({ initial, text, onCommit, onCancel }: NameInputProps) {
       ref={ref}
       className="mind-input nodrag nopan"
       defaultValue={initial}
-      placeholder={text ? 'Texte' : 'Nom du nœud'}
-      aria-label={text ? 'Texte' : 'Nom du nœud'}
+      placeholder={hint}
+      aria-label={hint}
       maxLength={2000}
       onKeyDown={(e) => {
         e.stopPropagation();
