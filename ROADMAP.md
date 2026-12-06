@@ -5,7 +5,7 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-- Correction : la première fois qu'on redimensionne un nœud en taille automatique, il suit la souris (seules les flèches bougeaient jusqu'au lâcher).
+Rien pour l'instant.
 
 ## À venir
 
@@ -20,6 +20,9 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 ## Versions publiées
 
 Les apps installées se mettent à jour toutes seules à partir de la 0.7.0.
+
+### 0.15.2 — 6 décembre 2026 — Redimensionnement des nœuds
+- Correction : la première fois qu'on redimensionne un nœud en taille automatique, il suit la souris (seules les flèches bougeaient jusqu'au lâcher).
 
 ### 0.15.1 — 6 décembre 2026 — Flèches : quatre points, accroche sur les fiches
 - Un point de flèche au milieu de chaque côté du nœud (haut, bas, gauche, droite), plus seulement à droite ; lâcher une flèche sur un de ces points relie aussi.
