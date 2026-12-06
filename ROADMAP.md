@@ -5,7 +5,7 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-Rien pour l'instant.
+- Correction : la première fois qu'on redimensionne un nœud en taille automatique, il suit la souris (seules les flèches bougeaient jusqu'au lâcher).
 
 ## À venir
 

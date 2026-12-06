@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type CSSProperties } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Handle, NodeResizer, Position, useConnection, type NodeProps, type ResizeParams } from '@xyflow/react';
 import { DEFAULT_FONT_SIZE, DEFAULT_TEXT_FONT_SIZE, type NodeShape } from '@shared/styles';
 import type { MindFlowNode } from './flow';
@@ -33,6 +33,8 @@ export function MindNode({ data, selected }: NodeProps<MindFlowNode>) {
   // Nœud sélectionné par quelqu'un d'autre : contour à sa couleur et son nom.
   const viewers = useContext(PresenceContext).get(plainId(data.node.id));
   const connecting = useConnection((c) => c.inProgress);
+  // Pendant qu'on redimensionne un nœud en taille automatique, il suit déjà la taille de la boîte (sinon seules les flèches bougent).
+  const [resizing, setResizing] = useState(false);
   const n = data.node;
   const text = n.kind === 'text';
   const shape: NodeShape = text ? 'rectangle' : (n.shape ?? 'rounded');
@@ -62,7 +64,7 @@ export function MindNode({ data, selected }: NodeProps<MindFlowNode>) {
     polygon && 'polygon',
     card && 'card-node',
     // Taille fixée par l'utilisateur (la largeur que React Flow passe au composant est aussi celle mesurée).
-    n.width && n.height && 'sized',
+    ((n.width && n.height) || resizing) && 'sized',
     shortcut && 'shortcut',
     selected && 'selected',
     data.pending && 'pending',
@@ -91,7 +93,12 @@ export function MindNode({ data, selected }: NodeProps<MindFlowNode>) {
         lineClassName="mind-resize-line"
         handleClassName="mind-resize-handle"
         onResizeStart={() => editor?.resizeStart()}
-        onResizeEnd={(_, box) => editor?.resizeEnd(n.id, box)}
+        // Dès que la boîte a une taille (au premier mouvement, pas à l'appui : le nœud sauterait).
+        onResize={() => setResizing(true)}
+        onResizeEnd={(_, box) => {
+          setResizing(false);
+          editor?.resizeEnd(n.id, box);
+        }}
       />
       {polygon && (
         <svg className="mind-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
