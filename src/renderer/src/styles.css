@@ -136,7 +136,8 @@ details ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
   position: absolute; inset: 0; width: auto; height: auto; transform: none; top: 0; left: 0;
   border: none; border-radius: inherit; background: transparent; opacity: 0; pointer-events: none;
 }
-.mind-node.connecting .react-flow__handle.drop-handle { pointer-events: all; }
+/* Au-dessus du titre et des détails de la fiche (z-index 1) : sinon on ne peut lâcher la flèche que près du centre. */
+.mind-node.connecting .react-flow__handle.drop-handle { pointer-events: all; z-index: 2; }
 .mind-node.connecting:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); }
 /* Source : un point à droite, visible au survol ou quand le nœud est sélectionné. */
 .react-flow__handle.link-handle {

@@ -5,7 +5,7 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-Rien pour l'instant.
+- Correction : une flèche lâchée sur le titre ou la description d'une fiche s'accroche (depuis la 0.15.0, il fallait viser le centre du nœud).
 
 ## À venir
 
