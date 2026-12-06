@@ -20,6 +20,8 @@ export type NodeEditor = {
 };
 export const NodeEditorContext = createContext<NodeEditor | null>(null);
 
+const LINK_TITLE = 'Tirer pour relier à un autre nœud';
+
 /** Formes dessinées en SVG (les autres le sont en CSS) : points en % de la boîte. */
 export const POLYGONS: Partial<Record<NodeShape, [number, number][]>> = {
   diamond: [[50, 0], [100, 50], [50, 100], [0, 50]],
@@ -101,9 +103,13 @@ export function MindNode({ data, selected }: NodeProps<MindFlowNode>) {
           {viewers.map((v) => v.name).join(', ')}
         </span>
       )}
-      {/* Cible : tout le nœud, actif seulement pendant qu'on tire une flèche. Source : le point à droite. */}
+      {/* Cible : tout le nœud, actif seulement pendant qu'on tire une flèche. Source : un point au milieu de chaque côté
+          (les flèches partent du bord le plus proche de la cible, quel que soit le point tiré). */}
       <Handle type="target" position={Position.Left} className="drop-handle" isConnectableStart={false} />
-      <Handle type="source" position={Position.Right} className="link-handle" title="Tirer pour relier à un autre nœud" />
+      <Handle type="source" position={Position.Right} className="link-handle" title={LINK_TITLE} />
+      <Handle type="source" position={Position.Top} id="top" className="link-handle" title={LINK_TITLE} />
+      <Handle type="source" position={Position.Bottom} id="bottom" className="link-handle" title={LINK_TITLE} />
+      <Handle type="source" position={Position.Left} id="left" className="link-handle" title={LINK_TITLE} />
       {card ? (
         // Fiche : une boîte qui remplit le nœud ; l'image prend la place que le texte laisse (rognée, ou réduite si besoin).
         <div className="card-box">

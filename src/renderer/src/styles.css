@@ -139,12 +139,18 @@ details ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
 /* Au-dessus du titre et des détails de la fiche (z-index 1) : sinon on ne peut lâcher la flèche que près du centre. */
 .mind-node.connecting .react-flow__handle.drop-handle { pointer-events: all; z-index: 2; }
 .mind-node.connecting:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); }
-/* Source : un point à droite, visible au survol ou quand le nœud est sélectionné. */
+/* Source : un point au milieu de chaque côté, visible au survol ou quand le nœud est sélectionné
+   (au-dessus des bords de redimensionnement). */
 .react-flow__handle.link-handle {
-  width: 10px; height: 10px; right: -6px; background: var(--accent); border: 2px solid var(--panel);
-  opacity: 0; transition: opacity 0.12s; cursor: crosshair;
+  width: 10px; height: 10px; background: var(--accent); border: 2px solid var(--panel);
+  opacity: 0; transition: opacity 0.12s; cursor: crosshair; z-index: 4;
 }
+.react-flow__handle.link-handle.react-flow__handle-right { right: -6px; }
+.react-flow__handle.link-handle.react-flow__handle-left { left: -6px; }
+.react-flow__handle.link-handle.react-flow__handle-top { top: -6px; }
+.react-flow__handle.link-handle.react-flow__handle-bottom { bottom: -6px; }
 .mind-node:hover .link-handle, .mind-node.selected .link-handle { opacity: 1; }
+/* Pendant qu'on tire, les points s'effacent ; lâcher sur l'un d'eux relie aussi (mode de connexion souple). */
 .mind-node.connecting .link-handle, .mind-node.pending .link-handle { opacity: 0; }
 
 .react-flow__edge:hover .react-flow__edge-path { stroke-width: 2.5; }

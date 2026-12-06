@@ -18,6 +18,7 @@ import {
   type OnBeforeDelete,
   type ResizeParams,
   SelectionMode,
+  ConnectionMode,
 } from '@xyflow/react';
 import type { AppError, MindmapNode, MindmapSummary, NodeCopy, NodePosition, PageHit, PresenceState, Result, ValueConflict } from '@shared/types';
 import type { EdgeStylePatch, EdgeStyleSet, NodeStyle } from '@shared/styles';
@@ -1058,6 +1059,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
                   onNodeDrag={onNodeDrag}
                   onNodeDragStop={onNodeDragStop}
                   onConnect={onConnect}
+                  connectionMode={ConnectionMode.Loose}
                   onBeforeDelete={onBeforeDelete}
                   onDelete={onDelete}
                   deleteKeyCode={['Delete', 'Backspace']}
