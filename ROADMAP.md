@@ -5,8 +5,7 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-- Un point de flèche au milieu de chaque côté du nœud (haut, bas, gauche, droite), plus seulement à droite ; lâcher une flèche sur un de ces points relie aussi.
-- Correction : une flèche lâchée sur le titre ou la description d'une fiche s'accroche (depuis la 0.15.0, il fallait viser le centre du nœud).
+Rien pour l'instant.
 
 ## À venir
 
@@ -21,6 +20,10 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 ## Versions publiées
 
 Les apps installées se mettent à jour toutes seules à partir de la 0.7.0.
+
+### 0.15.1 — 6 décembre 2026 — Flèches : quatre points, accroche sur les fiches
+- Un point de flèche au milieu de chaque côté du nœud (haut, bas, gauche, droite), plus seulement à droite ; lâcher une flèche sur un de ces points relie aussi.
+- Correction : une flèche lâchée sur le titre ou la description d'une fiche s'accroche (depuis la 0.15.0, il fallait viser le centre du nœud).
 
 ### 0.15.0 — 5 décembre 2026 — Dupliquer, copier-coller
 - **Dupliquer** : **Ctrl+D** pose une copie de la sélection juste à droite ; **Alt + glisser** pose une copie là où on lâche (l'original reste en place).
