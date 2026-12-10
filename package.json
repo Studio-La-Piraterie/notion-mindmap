@@ -2,7 +2,7 @@
   "name": "notion-mindmap",
   "productName": "Mindmap",
   "private": true,
-  "version": "0.15.2",
+  "version": "0.16.0",
   "description": "Mindmaps sur canva infini dont chaque nœud est une page Notion",
   "main": "out/main/index.js",
   "scripts": {
