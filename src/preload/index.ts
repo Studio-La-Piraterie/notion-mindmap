@@ -41,6 +41,8 @@ const api: MindmapApi = {
   scanNodeImage: (dsId, id) => ipcRenderer.invoke(CHANNELS.scanNodeImage, dsId, id),
   reportPendingWrites: (count) => ipcRenderer.send(CHANNELS.pendingWrites, count),
   setPresence: (where) => ipcRenderer.send(CHANNELS.setPresence, where),
+  listComments: (dataSourceId) => ipcRenderer.invoke(CHANNELS.listComments, dataSourceId),
+  listPeople: () => ipcRenderer.invoke(CHANNELS.listPeople),
   onPresence: (listener) => {
     const handler = (_e: unknown, state: PresenceState) => listener(state);
     ipcRenderer.on(CHANNELS.presenceEvent, handler);

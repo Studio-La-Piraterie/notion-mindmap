@@ -9,7 +9,7 @@ import {
   type DataSourceObjectResponse,
   type PageObjectResponse,
 } from '@notionhq/client';
-import type { MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodeCopy, NodePosition, PageHit, PageRef, PlaceHit, PlaceNode, ValueConflict, ValuesSaved } from '@shared/types';
+import type { InboxComment, InboxData, MindmapData, MindmapNode, MindmapSummary, NewNodeInput, NodeCopy, NodePosition, NotionPerson, PageHit, PageRef, PlaceHit, PlaceNode, ValueConflict, ValuesSaved } from '@shared/types';
 import { pageAppUrl, parsePageId } from '@shared/notion-ids';
 import { rateLimitedFetch } from './rate-limit';
 import { isMindmapSchema, type SchemaProperty } from './schema';
@@ -17,6 +17,7 @@ import { pageToNode, type RawPage } from './nodes';
 import { applyLinkDelta, edgeStylesProps, linksProps, MAX_LINKS, newNodeProps, nodeStyleProps, positionProps, titleProps } from './writes';
 import { planStyleSchema } from './style-schema';
 import { linksProperty, MINDMAP_ICON, mindmapTrashPlan, newNodesProperties, NODES_DB_TITLE, OPEN_LINK_LABEL, openLinkUrl, type TopBlock } from './new-mindmap';
+import { toInboxComment, toPeople, type RawComment } from './comments';
 import { blockPlaceKind, databaseEntryPlaces, dataSourcePlace, titlePropertyName } from './places';
 import { mergeEdgeStyles, type ColorName, type EdgeStyleSet, type NodeStylePatch } from '@shared/styles';
 import {
@@ -384,6 +385,56 @@ export class NotionService {
     if (!isFullDataSource(ds)) throw new Error('Réponse partielle à la création de la mindmap');
     await this.createNode({ dataSourceId: dsId, name: firstNode.slice(0, 2000), x: 0, y: 0 });
     return mindmapSummary(page, ds, db.id);
+  }
+
+  // --- Inbox (commentaires) ------------------------------------------------------------------
+
+  /**
+   * Commentaires non résolus des pages `pageIds` (3 pages lues à la fois). Sans le droit « Lire les commentaires »
+   * sur la connexion, renvoie access: false. Une page supprimée entre-temps est ignorée.
+   */
+  async listComments(pageIds: string[]): Promise<InboxData> {
+    const comments: InboxComment[] = [];
+    const queue = [...pageIds];
+    let access = true;
+    const worker = async () => {
+      while (access && queue.length) {
+        const pageId = queue.shift()!;
+        let cursor: string | undefined;
+        try {
+          do {
+            const res = await this.client.comments.list({ block_id: pageId, page_size: 100, start_cursor: cursor });
+            for (const c of res.results) {
+              const item = toInboxComment(c as unknown as RawComment, pageId);
+              if (item) comments.push(item);
+            }
+            cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
+          } while (cursor);
+        } catch (e) {
+          if (APIResponseError.isAPIResponseError(e) && e.code === APIErrorCode.RestrictedResource) access = false;
+          else if (toAppError(e).code !== 'not_found') throw e;
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    return { access, comments: access ? comments : [], pages: pageIds.length };
+  }
+
+  /** Personnes de l'espace de travail (vide si la connexion n'a pas le droit de lire les utilisateurs). */
+  async listPeople(): Promise<NotionPerson[]> {
+    const users: unknown[] = [];
+    let cursor: string | undefined;
+    try {
+      do {
+        const res = await this.client.users.list({ page_size: 100, start_cursor: cursor });
+        users.push(...res.results);
+        cursor = res.has_more ? (res.next_cursor ?? undefined) : undefined;
+      } while (cursor);
+    } catch (e) {
+      if (APIResponseError.isAPIResponseError(e) && e.code === APIErrorCode.RestrictedResource) return [];
+      throw e;
+    }
+    return toPeople(users as Parameters<typeof toPeople>[0]);
   }
 
   // --- Présence (qui est connecté) -----------------------------------------------------------

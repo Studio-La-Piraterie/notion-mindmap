@@ -32,6 +32,7 @@ import { EdgeEditorContext, FloatingEdge, type EdgeEditor } from '../canvas/Floa
 import { EdgeStyleToolbar, NodeStyleToolbar, type EdgeToolbarActions, type NodeToolbarActions } from '../canvas/StyleToolbar';
 import { useMindmapSync, type SyncState } from '../canvas/useMindmapSync';
 import { PeekPanel } from '../canvas/PeekPanel';
+import { InboxButton, InboxPanel, useInbox } from '../canvas/InboxPanel';
 import { ShortcutPicker } from '../canvas/ShortcutPicker';
 import { ShortcutsHelp } from '../canvas/ShortcutsHelp';
 import { PropsPanel, type PropsPanelActions } from '../canvas/PropsPanel';
@@ -820,6 +821,25 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
     void flow.setCenter(x + (internal.measured.width ?? 0) / 2, y + (internal.measured.height ?? 0) / 2, { zoom: flow.getZoom(), duration: 400 });
   };
 
+  // --- Inbox (commentaires des pages) -------------------------------------------------------
+
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [notionMe, setNotionMe] = useState<string | null>(null);
+  useEffect(() => {
+    void window.api.getSettings().then((r) => r.ok && setNotionMe(r.data.notionUser?.id ?? null));
+  }, []);
+  // Les commentaires se lisent une fois la mindmap relue dans Notion (le processus principal connaît alors ses pages).
+  const [synced, setSynced] = useState(false);
+  useEffect(() => {
+    if (sync.status === 'ok') setSynced(true);
+  }, [sync.status]);
+  const inbox = useInbox(dsId, synced, notionMe);
+  const openFromInbox = (node: MindmapNode) => {
+    openNode(node);
+    // Centré une fois le panneau de la page ouvert (le canva a rétréci).
+    setTimeout(() => locate(plainId(node.id)), 300);
+  };
+
   // Images des fiches lues en arrière-plan : relecture (rapide) pour les afficher.
   useEffect(() => window.api.onImagesUpdated((id) => id === dsId && void refresh({ silent: true })), [dsId, refresh]);
 
@@ -965,8 +985,8 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
           ↷
         </button>
         <span className="toolbar-sep" />
-        <button onClick={() => addFree('node')} disabled={!nodes} title="Nouveau nœud (ou double-clic sur le fond)">
-          + Nœud
+        <button onClick={() => addFree('node')} disabled={!nodes} title="Nouvelle page (ou double-clic sur le fond)">
+          + Page
         </button>
         <button onClick={() => addFree('sticky')} disabled={!nodes} title="Nouveau post-it (N)">
           + Post-it
@@ -999,6 +1019,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
             {graph.unplaced} sans position
           </span>
         )}
+        <InboxButton inbox={inbox} open={inboxOpen} onToggle={() => setInboxOpen((o) => !o)} />
         <PresenceBar state={presence} nodeName={(plain) => nodeByPlain.get(plain)?.name ?? null} onLocate={locate} />
         <SyncBadge sync={sync} />
         <button onClick={() => void refresh({ full: true })} disabled={sync.status === 'syncing' || sync.status === 'saving'} title="Relire depuis Notion">
@@ -1018,6 +1039,7 @@ function MindmapEditor({ mindmap, onBack, onAuthError }: Props) {
         </div>
       )}
       <div className="mindmap-body">
+        {inboxOpen && <InboxPanel inbox={inbox} nodeById={(id) => nodeByPlain.get(plainId(id))} onOpen={openFromInbox} onClose={() => setInboxOpen(false)} />}
         <div
           className="canvas"
           ref={canvasRef}

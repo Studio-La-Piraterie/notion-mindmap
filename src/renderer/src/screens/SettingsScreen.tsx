@@ -1,6 +1,6 @@
 import { SHARE_HOWTO } from '@shared/help';
-import { useState, type FormEvent } from 'react';
-import type { AppError, SaveSettingsInput, SettingsState } from '@shared/types';
+import { useEffect, useState, type FormEvent } from 'react';
+import type { AppError, NotionPerson, SaveSettingsInput, SettingsState } from '@shared/types';
 import { COLORS, COLOR_LABELS } from '@shared/styles';
 import { PALETTE } from '../canvas/palette';
 import { initials } from '../canvas/Presence';
@@ -23,6 +23,13 @@ export function SettingsScreen({ settings, notice, onChange, onDone }: Props) {
   const [rootPage, setRootPage] = useState('');
   const [myName, setMyName] = useState(settings.me.name);
   const [busy, setBusy] = useState<Section | null>(null);
+  // Personnes de l'espace de travail, pour choisir son compte Notion (Inbox).
+  const [people, setPeople] = useState<NotionPerson[] | null>(null);
+  useEffect(() => {
+    if (!settings.hasToken) return;
+    void window.api.listPeople().then((r) => setPeople(r.ok ? r.data : []));
+  }, [settings.hasToken]);
+  const peopleOptions = settings.notionUser && !people?.some((p) => p.id === settings.notionUser?.id) ? [settings.notionUser, ...(people ?? [])] : (people ?? []);
   const [error, setError] = useState<{ section: Section; error: AppError } | null>(null);
 
   async function save(section: Section, input: SaveSettingsInput) {
@@ -152,6 +159,32 @@ export function SettingsScreen({ settings, notice, onChange, onDone }: Props) {
             </button>
           ))}
         </div>
+        {settings.hasToken && (
+          <label className="row notion-me">
+            <span>Ton compte Notion</span>
+            <select
+              value={settings.notionUser?.id ?? ''}
+              disabled={busy !== null || people === null}
+              onChange={(e) => {
+                const p = peopleOptions.find((x) => x.id === e.target.value) ?? null;
+                save('me', { notionUser: p });
+              }}
+            >
+              <option value="">{people === null ? 'Chargement…' : '— Choisir —'}</option>
+              {peopleOptions.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {settings.hasToken && (
+          <p className="hint">
+            Pour l’Inbox : tes propres commentaires ne s’affichent pas comme « non lus », et on te signale quand quelqu’un te mentionne.
+            {people?.length === 0 && ' (La connexion Notion ne peut pas lire la liste des personnes : coche « Lire les informations sur les utilisateurs » dans ses capacités.)'}
+          </p>
+        )}
         {error?.section === 'me' && <div className="alert error">{error.error.message}</div>}
       </section>
 

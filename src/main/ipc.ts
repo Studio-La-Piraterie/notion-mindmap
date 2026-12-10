@@ -30,6 +30,7 @@ async function state(): Promise<SettingsState> {
     encryptionAvailable: await settings.encryptionAvailable(),
     background: settings.getBackground(),
     me: settings.getMe(),
+    notionUser: settings.getNotionUser(),
   };
 }
 
@@ -63,6 +64,11 @@ async function saveSettings(input: SaveSettingsInput): Promise<Result<SettingsSt
     if (!name || name.length > MAX_ME_NAME || !isColor(input.me.color)) return fail('invalid_input', `Donne un nom (${MAX_ME_NAME} caractères au plus) et une couleur.`);
     settings.setMe({ name, color: input.me.color });
     presence?.meChanged();
+  }
+  if (input.notionUser !== undefined) {
+    const u = input.notionUser;
+    if (u !== null && (!u || !isId(u.id) || typeof u.name !== 'string' || u.name.length > 200)) return fail('invalid_input', 'Compte Notion invalide.');
+    settings.setNotionUser(u ? { id: u.id, name: u.name.trim() } : null);
   }
   const newToken = input.token?.trim();
   if (newToken !== undefined && newToken !== '') {
@@ -378,6 +384,13 @@ function registerEditing() {
     if (!node || node.kind !== 'page') return { ok: true, data: undefined };
     return withToken(async (api) => scanNow(dsId, pageId, api.imageSource));
   });
+  // Inbox : commentaires des nœuds de la mindmap ouverte (ceux que l'app a lus, pas les cadres).
+  ipcMain.handle(CHANNELS.listComments, (_e, dataSourceId: unknown) => {
+    if (!isId(dataSourceId)) return badInput('mindmap invalide');
+    const ids = (live.get(dataSourceId)?.data.nodes ?? []).filter((n) => n.kind !== 'frame').map((n) => n.id).slice(0, 500);
+    return withToken((api) => api.listComments(ids));
+  });
+  ipcMain.handle(CHANNELS.listPeople, () => withToken((api) => api.listPeople()));
   ipcMain.handle(CHANNELS.createNode, (_e, input: unknown) => createNode(input));
   ipcMain.handle(CHANNELS.copyNodes, (_e, dataSourceId: unknown, items: unknown) => {
     const clean = cleanCopies(items);

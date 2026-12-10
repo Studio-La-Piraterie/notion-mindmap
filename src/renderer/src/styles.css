@@ -372,3 +372,33 @@ button.presence-avatar:hover { transform: translateY(-1px); }
 
 /* Alt + glisser : on pose une copie. */
 body.copy-drag, body.copy-drag * { cursor: copy !important; }
+
+/* Inbox (comme celle de Notion) : panneau à gauche du canva. */
+.inbox-btn { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.inbox-btn.active { background: #f1f1ef; }
+.inbox-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #eb5757; color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+.inbox-panel { width: 360px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
+.inbox-header { display: flex; align-items: center; gap: 2px; padding: 10px 10px 6px 16px; }
+.inbox-header h2 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; }
+button.inbox-icon { border: none; background: transparent; padding: 3px 7px; border-radius: 4px; color: var(--muted); }
+button.inbox-icon:hover:not(:disabled) { background: #f1f1ef; color: var(--text); }
+.inbox-filter { display: flex; gap: 4px; padding: 0 12px 8px; border-bottom: 1px solid var(--border); }
+.inbox-filter button { border: none; background: transparent; padding: 3px 8px; border-radius: 4px; font-size: 13px; color: var(--muted); }
+.inbox-filter button.active { background: #f1f1ef; color: var(--text); font-weight: 500; }
+.inbox-list { flex: 1; overflow-y: auto; padding: 4px 0; }
+.inbox-empty { margin: 16px; font-size: 13px; line-height: 1.5; }
+.inbox-empty.error { color: var(--danger); }
+.inbox-empty p { margin: 0 0 8px; }
+button.inbox-item {
+  position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%;
+  padding: 10px 28px 10px 16px; border: none; border-radius: 0; background: transparent; text-align: left; white-space: normal; font-size: 13px;
+}
+button.inbox-item:hover { background: #f7f7f5; }
+.inbox-page { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-what { display: flex; align-items: center; gap: 6px; }
+.inbox-avatar { width: 20px; height: 20px; flex: none; border-radius: 50%; color: #fff; font-size: 9px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.inbox-time { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.inbox-text { margin-left: 26px; padding-left: 8px; border-left: 2px solid var(--border); color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.inbox-more { margin-left: 26px; font-size: 12px; }
+.inbox-dot { position: absolute; right: 12px; top: 14px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.notion-me select { flex: 1; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; font: inherit; background: #fff; }

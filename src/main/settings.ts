@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Me, PageRef } from '@shared/types';
+import type { Me, NotionPerson, PageRef } from '@shared/types';
 import { COLORS, isColor } from '@shared/styles';
 
 type StoredSettings = {
@@ -20,6 +20,8 @@ type StoredSettings = {
   session?: string;
   /** Base « Qui est connecté » et ligne de ce poste (propres au token). */
   presence?: { dataSourceId: string; rowId: string | null };
+  /** Son compte Notion, pour l'Inbox (propre au token). */
+  notionUser?: NotionPerson;
 };
 
 /** Nom par défaut : le nom du compte Windows. */
@@ -73,13 +75,13 @@ export const settings = {
 
   async setToken(token: string, connectionName: string) {
     const enc = await safeStorage.encryptStringAsync(token);
-    const { presence: _p, ...rest } = read(); // autre token, peut-être autre espace de travail
+    const { presence: _p, notionUser: _u, ...rest } = read(); // autre token, peut-être autre espace de travail
     write({ ...rest, tokenEncrypted: enc.toString('base64'), connectionName });
     tokenCache = token;
   },
 
   clearToken() {
-    const { tokenEncrypted: _t, connectionName: _c, presence: _p, ...rest } = read();
+    const { tokenEncrypted: _t, connectionName: _c, presence: _p, notionUser: _u, ...rest } = read();
     write(rest);
     tokenCache = null;
   },
@@ -106,6 +108,11 @@ export const settings = {
     const session = randomUUID();
     write({ ...s, session });
     return session;
+  },
+  getNotionUser: () => read().notionUser ?? null,
+  setNotionUser(u: NotionPerson | null) {
+    const { notionUser: _u, ...rest } = read();
+    write(u ? { ...rest, notionUser: u } : rest);
   },
   getPresence: () => read().presence ?? null,
   setPresence(p: StoredSettings['presence'] | null) {

@@ -32,7 +32,29 @@ export type SettingsState = {
   background: boolean;
   /** Nom et couleur montrés aux autres (qui est connecté). */
   me: Me;
+  /** Son compte Notion (Inbox : ses propres commentaires ne sont pas « non lus », ses mentions sont signalées). */
+  notionUser: NotionPerson | null;
 };
+
+/** Personne de l'espace de travail Notion. */
+export type NotionPerson = { id: string; name: string };
+
+/** Commentaire sur une page de la mindmap (Inbox). */
+export type InboxComment = {
+  id: string;
+  discussionId: string;
+  /** Page (nœud) commentée. */
+  pageId: string;
+  authorId: string;
+  author: string;
+  text: string;
+  /** Personnes mentionnées (ids Notion). */
+  mentions: string[];
+  createdTime: string;
+};
+
+/** Commentaires des pages d'une mindmap ; access false : la connexion n'a pas le droit de lire les commentaires. */
+export type InboxData = { access: boolean; comments: InboxComment[]; /** Pages lues (0 : mindmap pas encore chargée par l'app). */ pages: number };
 
 export type Me = { name: string; color: ColorName };
 
@@ -59,6 +81,8 @@ export type SaveSettingsInput = {
   background?: boolean;
   /** Nom et couleur montrés aux autres ; absent = garder. */
   me?: Me;
+  /** Son compte Notion ; null = l'effacer ; absent = garder. */
+  notionUser?: NotionPerson | null;
 };
 
 export type MindmapSummary = {
@@ -261,6 +285,10 @@ export interface MindmapApi {
   setPresence(where: { dataSourceId: string; nodeId: string | null } | null): void;
   /** Qui est connecté sur la mindmap ouverte (relu toutes les 15 s environ). */
   onPresence(listener: (state: PresenceState) => void): () => void;
+  /** Inbox : commentaires (non résolus) des pages de la mindmap. */
+  listComments(dataSourceId: string): Promise<Result<InboxData>>;
+  /** Personnes de l'espace de travail Notion (choix de son compte dans les Réglages). */
+  listPeople(): Promise<Result<NotionPerson[]>>;
 
   // Panneau Notion (side peek).
   /** Ouvre une page Notion dans le panneau ; false si le lien n'est pas une page Notion. */

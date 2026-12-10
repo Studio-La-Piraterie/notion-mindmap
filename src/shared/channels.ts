@@ -40,6 +40,8 @@ export const CHANNELS = {
   setPresence: 'presence:set',
   /** Événement main → interface : qui est connecté. */
   presenceEvent: 'presence:update',
+  listComments: 'inbox:comments',
+  listPeople: 'inbox:people',
   peekOpen: 'peek:open',
   peekBounds: 'peek:bounds',
   peekClose: 'peek:close',

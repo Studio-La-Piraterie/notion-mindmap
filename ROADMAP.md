@@ -5,7 +5,9 @@ Le détail technique de chaque étape est dans [PLAN.md](PLAN.md).
 
 ## En cours
 
-Rien pour l'instant.
+- **Inbox** des commentaires, comme dans Notion : bouton « Inbox » dans la barre de la mindmap (avec le nombre de discussions non lues), panneau à gauche avec les commentaires des pages de la mindmap ; un clic ouvre la page et va au nœud. Demande que la connexion Notion puisse lire les commentaires.
+  - Réglages : « Ton compte Notion », pour que tes propres commentaires ne comptent pas comme non lus et que les mentions soient signalées.
+- Le bouton « + Nœud » s'appelle maintenant « + Page ».
 
 ## À venir
 
